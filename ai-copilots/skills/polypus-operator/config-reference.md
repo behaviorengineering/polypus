@@ -127,6 +127,13 @@ backends:
     models:
       sync: true
       allow: [...]
+      # extra_body merges into the OpenRouter chat JSON when the client omitted
+      # that top-level key. The client's own service_tier or provider object wins.
+      # extra_body:
+      #   openai/gpt-6-luna:
+      #     service_tier: flex
+      #     provider:
+      #       only: [openai]
   deepinfra:
     remote: true
     base_url: https://api.deepinfra.com/v1/openai
