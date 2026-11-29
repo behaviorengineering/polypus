@@ -13,19 +13,20 @@ processors:
 
 connectors:
   routing:
-    # otelcol 0.120.x routing table does not support action: copy; fan out with two pipelines per row.
+    # Fan-out: matched LLM spans go to Phoenix and HyperDX. 0.166 also supports
+    # action: copy; listing both pipelines keeps the same route as 0.120.
     default_pipelines: [traces/hyperdx]
     table:
       - context: span
-        condition: attributes["openinference.span.kind"] != nil or attributes["gen_ai.system"] != nil or attributes["gen_ai.operation.name"] != nil
+        condition: span.attributes["openinference.span.kind"] != nil or span.attributes["gen_ai.system"] != nil or span.attributes["gen_ai.operation.name"] != nil
         pipelines: [traces/phoenix, traces/hyperdx]
 
 exporters:
-  otlp/phoenix:
+  otlp_grpc/phoenix:
     endpoint: phoenix:4317
     tls:
       insecure: true
-  otlphttp/hyperdx:
+  otlp_http/hyperdx:
     endpoint: http://hyperdx:4318
 
 extensions:
@@ -41,15 +42,15 @@ service:
       exporters: [routing]
     traces/phoenix:
       receivers: [routing]
-      exporters: [otlp/phoenix]
+      exporters: [otlp_grpc/phoenix]
     traces/hyperdx:
       receivers: [routing]
-      exporters: [otlphttp/hyperdx]
+      exporters: [otlp_http/hyperdx]
     logs:
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlphttp/hyperdx]
+      exporters: [otlp_http/hyperdx]
     metrics:
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlphttp/hyperdx]
+      exporters: [otlp_http/hyperdx]
