@@ -225,6 +225,9 @@ func (h adminHandler) allowModel(ctx context.Context, inboundAuth string, req al
 	}
 	if b2, ok := h.registry.Backend(backendID); ok && b2.Models != nil {
 		resp.Allow = slices.Clone(b2.Models.Allow)
+		if raw, ok := h.models.cache.getListJSON(backendID); ok {
+			h.models.syncHostPricesOne(ctx, b2, req.down, raw)
+		}
 	}
 	return resp, nil
 }

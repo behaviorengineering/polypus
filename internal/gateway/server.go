@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"syscall"
@@ -89,6 +90,7 @@ type modelsHandler struct {
 	clients   backendClients
 	upstreams *upstream.Board
 	compat    openaicompat.Client
+	priceSync hostPriceSyncer
 }
 
 // healthHandler serves the health probes and the failure dumps.
@@ -259,6 +261,7 @@ func (c sharedConfig) createShared() (*gatewayHandler, error) {
 	models := modelsHandler{
 		responder: rs, registry: reg, cache: newModelsInventoryCache(ho.logger, inventory.CacheTTL, ho.clock),
 		inventory: inventory, clients: clients, upstreams: upstreams, compat: compat,
+		priceSync: newPhoenixHostPriceSync(os.Getenv("PHOENIX_BASE_URL"), os.Getenv("PHOENIX_API_KEY"), ho.logger, tracedProbeClient),
 	}
 	return &gatewayHandler{
 		responder:      rs,
