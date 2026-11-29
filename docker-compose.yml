@@ -3,6 +3,9 @@
 # Phoenix: POLYPUS_PHOENIX=1 (default). HyperDX: POLYPUS_HYPERDX=1 (default). OTel fan-out: otelcol.
 # OTLP ingest on host :4317 (gRPC) and :4318 (HTTP) via otelcol; routes all traces to HyperDX and
 # OpenInference / gen_ai.* spans to Phoenix. UIs: Phoenix :6006, HyperDX :8080.
+# Phoenix default project retention: PHOENIX_DEFAULT_RETENTION_POLICY_DAYS (default 1).
+# 0 is infinite (Phoenix vendor default). Existing phoenix_data volumes keep the stored
+# Default policy until Settings → Default Project Retention Policy is updated.
 # HyperDX OTel table TTL: HYPERDX_OTEL_EXPORTER_TABLES_TTL (default 1h). ClickStack ignores
 # custom exporter overrides for the built-in clickhouse exporter; use the env var instead.
 # Set HYPERDX_OTEL_EXPORTER_RECONCILE_TABLE_TTL=true once to rewrite existing table TTLs.
@@ -18,6 +21,7 @@ services:
       PHOENIX_WORKING_DIR: /data
       # Phoenix 21+ Docker binds :: so auth defaults on; local stack has no API key for smoke-otel.
       PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: ${PHOENIX_DEFAULT_RETENTION_POLICY_DAYS:-1}
     volumes:
       - phoenix_data:/data
 
