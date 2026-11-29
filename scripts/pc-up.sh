@@ -242,6 +242,9 @@ if [[ "$ENABLE_PHOENIX" == "1" || "$ENABLE_HYPERDX" == "1" ]]; then
       NAMESPACES+=(otelcol)
       export POLYPUS_OTLP_ENDPOINT="${POLYPUS_OTLP_ENDPOINT:-http://127.0.0.1:${OTELCOL_OTLP_GRPC_PORT}}"
     fi
+    if [[ "$ENABLE_PHOENIX" == "1" ]]; then
+      export PHOENIX_BASE_URL="${PHOENIX_BASE_URL:-http://127.0.0.1:${PHOENIX_PORT}}"
+    fi
   else
     _polypus_confirm_continue_without_docker "$ENABLE_PHOENIX" "$ENABLE_HYPERDX"
     echo "Skipping observability containers this run." >&2
