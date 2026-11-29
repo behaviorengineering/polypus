@@ -22,14 +22,18 @@ type BackendModels struct {
 	SystemOneAllowConfigured bool `yaml:"-"`
 	// SystemOneAllow lists downstream ids for GET /v1/apis/systemone/models (optional).
 	SystemOneAllow []string `yaml:"-"`
+	// ExtraBody is per-model top-level JSON merged into an OpenRouter chat body
+	// when the client omitted those keys. Keys are downstream model ids.
+	ExtraBody map[string]map[string]any `yaml:"-"`
 }
 
 // UnmarshalYAML distinguishes missing allow from allow: [].
 func (m *BackendModels) UnmarshalYAML(value *yaml.Node) error {
 	var raw struct {
-		Sync           *bool     `yaml:"sync"`
-		Allow          *[]string `yaml:"allow"`
-		SystemOneAllow *[]string `yaml:"systemone_allow"`
+		Sync           *bool                     `yaml:"sync"`
+		Allow          *[]string                 `yaml:"allow"`
+		SystemOneAllow *[]string                 `yaml:"systemone_allow"`
+		ExtraBody      map[string]map[string]any `yaml:"extra_body"`
 	}
 	// yaml.Node.Decode uses a fresh decoder without KnownFields, so a typo such as
 	// alow would pass silently and turn the allow gate off. Keep this block strict.
@@ -44,6 +48,9 @@ func (m *BackendModels) UnmarshalYAML(value *yaml.Node) error {
 	if raw.SystemOneAllow != nil {
 		m.SystemOneAllowConfigured = true
 		m.SystemOneAllow = append([]string(nil), (*raw.SystemOneAllow)...)
+	}
+	if raw.ExtraBody != nil {
+		m.ExtraBody = raw.ExtraBody
 	}
 	return nil
 }
@@ -167,6 +174,44 @@ func (m *BackendModels) validate(backendID string) error {
 				return fmt.Errorf("router: backends.%s.models.systemone_allow[%d] empty", backendID, i)
 			}
 		}
+	}
+	return m.normalizeExtraBody(backendID)
+}
+
+// normalizeExtraBody stores extra_body under downstream model ids. A key written
+// as backend_id/model collapses to model. An empty id, an empty body, or two keys
+// that collapse to one id are config errors.
+func (m *BackendModels) normalizeExtraBody(backendID string) error {
+	if m == nil || len(m.ExtraBody) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]any, len(m.ExtraBody))
+	for raw, fields := range m.ExtraBody {
+		key := NormalizeDownstream(backendID, strings.TrimSpace(raw))
+		if key == "" {
+			return fmt.Errorf("router: backends.%s.models.extra_body has an empty model id", backendID)
+		}
+		if len(fields) == 0 {
+			return fmt.Errorf("router: backends.%s.models.extra_body.%s is empty", backendID, key)
+		}
+		if _, ok := out[key]; ok {
+			return fmt.Errorf("router: backends.%s.models.extra_body.%s is duplicated", backendID, key)
+		}
+		out[key] = fields
+	}
+	m.ExtraBody = out
+	return nil
+}
+
+// OpenRouterExtraBody returns the configured top-level fields for model on an
+// OpenRouter backend. model may be the public id (backend_id/downstream) or the
+// downstream id. Other backends return nil.
+func (b BackendDef) OpenRouterExtraBody(model string) map[string]any {
+	if !b.IsOpenRouter() || b.Models == nil || len(b.Models.ExtraBody) == 0 {
+		return nil
+	}
+	if fields, ok := b.Models.ExtraBody[NormalizeDownstream(b.ID, model)]; ok {
+		return fields
 	}
 	return nil
 }

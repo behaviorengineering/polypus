@@ -272,6 +272,19 @@ func bifrostChatRequest(call Call, messages []schemas.ChatMessage, useRaw bool) 
 	return req, nil
 }
 
+// chatBody merges OpenRouter extra_body for this model into the chat JSON.
+// It returns the body unchanged when the backend is missing or has no pin.
+func (c *Client) chatBody(backendID, model string, body []byte) ([]byte, error) {
+	if c == nil || c.reg == nil {
+		return body, nil
+	}
+	b, ok := c.reg.Backend(backendID)
+	if !ok {
+		return body, nil
+	}
+	return mergeOpenRouterExtraBody(b, model, body)
+}
+
 // applyAutoPromptCache adds a top-level ephemeral cache_control (the 5-minute lifetime)
 // when the backend turns automatic caching on and the client sent no cache_control.
 func (c *Client) applyAutoPromptCache(backendID string, body []byte, req *schemas.BifrostChatRequest) {
@@ -339,6 +352,11 @@ func (c *Client) ChatCompletionRaw(ctx context.Context, call Call) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
+	body, err = c.chatBody(backendID, model, body)
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInvalid, "router.ChatCompletionRaw", "openrouter extra_body")
+	}
+	call.Body = body
 	useRaw := c.bifrostUseRawChatBody(backendID)
 	bctx, cancel := c.bifrostContext(ctx, timeout, useRaw)
 	defer cancel()
@@ -369,7 +387,7 @@ func (c *Client) ChatCompletionRaw(ctx context.Context, call Call) ([]byte, erro
 // Each channel value is one JSON chat.completion.chunk object (not SSE-framed).
 // The channel is closed when the stream ends; streamErr receives at most one terminal error.
 func (c *Client) ChatCompletionStreamRaw(ctx context.Context, call Call) (<-chan ChatStreamChunk, <-chan error, error) {
-	backendID, body := call.BackendID, call.Body
+	backendID, model, body := call.BackendID, call.Model, call.Body
 	if c == nil || c.bf == nil {
 		return nil, nil, derrors.New(derrors.CodeNotReady, "router.ChatCompletionStreamRaw", "bifrost not configured")
 	}
@@ -382,6 +400,11 @@ func (c *Client) ChatCompletionStreamRaw(ctx context.Context, call Call) (<-chan
 	if err != nil {
 		return nil, nil, err
 	}
+	body, err = c.chatBody(backendID, model, body)
+	if err != nil {
+		return nil, nil, derrors.Wrap(err, derrors.CodeInvalid, "router.ChatCompletionStreamRaw", "openrouter extra_body")
+	}
+	call.Body = body
 	useRaw := c.bifrostUseRawChatBody(backendID)
 	chatReq, err := bifrostChatRequest(call, messages, useRaw)
 	if err != nil {
