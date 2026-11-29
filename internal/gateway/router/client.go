@@ -272,8 +272,8 @@ func bifrostChatRequest(call Call, messages []schemas.ChatMessage, useRaw bool) 
 	return req, nil
 }
 
-// applyAutoPromptCache adds a top-level ephemeral cache_control (the 5-minute lifetime)
-// when the backend turns automatic caching on and the client sent no cache_control.
+// chatBody merges OpenRouter extra_body for this model into the chat JSON.
+// It returns the body unchanged when the backend is missing or has no pin.
 func (c *Client) chatBody(backendID, model string, body []byte) ([]byte, error) {
 	if c == nil || c.reg == nil {
 		return body, nil
@@ -285,6 +285,8 @@ func (c *Client) chatBody(backendID, model string, body []byte) ([]byte, error) 
 	return mergeOpenRouterExtraBody(b, model, body)
 }
 
+// applyAutoPromptCache adds a top-level ephemeral cache_control (the 5-minute lifetime)
+// when the backend turns automatic caching on and the client sent no cache_control.
 func (c *Client) applyAutoPromptCache(backendID string, body []byte, req *schemas.BifrostChatRequest) {
 	if c == nil || c.reg == nil {
 		return

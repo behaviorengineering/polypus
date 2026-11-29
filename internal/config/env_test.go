@@ -300,9 +300,12 @@ backends:
 	if fields["service_tier"] != "flex" {
 		t.Fatalf("extra_body: %v", fields)
 	}
-	provider, _ := fields["provider"].(map[string]any)
-	only, _ := provider["only"].([]any)
-	if len(only) != 1 || only[0] != "openai" {
+	provider, ok := fields["provider"].(map[string]any)
+	if !ok {
+		t.Fatalf("provider: %v", fields["provider"])
+	}
+	only, ok := provider["only"].([]any)
+	if !ok || len(only) != 1 || only[0] != "openai" {
 		t.Fatalf("provider: %v", fields["provider"])
 	}
 }

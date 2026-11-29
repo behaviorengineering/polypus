@@ -15,7 +15,10 @@ func mergeOpenRouterExtraBody(b config.BackendDef, model string, body []byte) ([
 		return body, nil
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(body, &obj); err != nil || obj == nil {
+	if err := json.Unmarshal(body, &obj); err != nil {
+		return nil, fmt.Errorf("chat body must be a JSON object: %w", err)
+	}
+	if obj == nil {
 		return nil, fmt.Errorf("chat body must be a JSON object")
 	}
 	for key, value := range fields {
