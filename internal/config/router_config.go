@@ -721,6 +721,9 @@ func normalizeBackends(cfg *RouterConfig) error {
 		if err := b.Models.validate(id); err != nil {
 			return err
 		}
+		if b.Models != nil && len(b.Models.ExtraBody) > 0 && !b.IsOpenRouter() {
+			return fmt.Errorf("router: backends.%s.models.extra_body is only supported on OpenRouter", id)
+		}
 		cfg.Backends[id] = b
 	}
 	return nil

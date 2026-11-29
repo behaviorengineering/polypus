@@ -127,6 +127,13 @@ backends:
 #     sync: true
 #     allow:
 #       - google/gemma-3-27b-it:free
+#     # Merged into the chat body when the client omitted that top-level key.
+#     # The client's own service_tier or provider object wins. OpenRouter only.
+#     extra_body:
+#       openai/gpt-6-luna:
+#         service_tier: flex
+#         provider:
+#           only: [openai]
 
 # Optional DeepInfra (OpenAI-compat remote).
 # Chat: POST https://api.deepinfra.com/v1/openai/chat/completions

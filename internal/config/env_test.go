@@ -264,3 +264,73 @@ backends:
 		t.Fatalf("extra_headers: %v", h)
 	}
 }
+
+func TestLoadRouterReadsModelExtraBody(t *testing.T) {
+	t.Setenv("OPENROUTER_API_KEY", "secret-key-at-least-twenty-ch")
+	path := t.TempDir() + "/config.yaml"
+	content := `
+chat_backend:
+  enabled: true
+  default: openrouter
+backends:
+  openrouter:
+    remote: true
+    base_url: https://openrouter.ai/api/v1
+    auth:
+      bearer_env: OPENROUTER_API_KEY
+    capabilities: [chat]
+    models:
+      allow:
+        - openai/gpt-6-luna
+      extra_body:
+        openrouter/openai/gpt-6-luna:
+          service_tier: flex
+          provider:
+            only: [openai]
+`
+	if err := writeTestFile(path, content); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("POLYPUS_CONFIG", path)
+	cfg, err := LoadRouterConfig(ServeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := cfg.Backends["openrouter"].OpenRouterExtraBody("openrouter/openai/gpt-6-luna")
+	if fields["service_tier"] != "flex" {
+		t.Fatalf("extra_body: %v", fields)
+	}
+	provider, ok := fields["provider"].(map[string]any)
+	if !ok {
+		t.Fatalf("provider: %v", fields["provider"])
+	}
+	only, ok := provider["only"].([]any)
+	if !ok || len(only) != 1 || only[0] != "openai" {
+		t.Fatalf("provider: %v", fields["provider"])
+	}
+}
+
+func TestLoadRouterRejectsExtraBodyOffOpenRouter(t *testing.T) {
+	path := t.TempDir() + "/config.yaml"
+	content := `
+chat_backend:
+  enabled: true
+  default: local
+backends:
+  local:
+    base_url: http://127.0.0.1:9/v1
+    capabilities: [chat]
+    models:
+      extra_body:
+        m:
+          service_tier: flex
+`
+	if err := writeTestFile(path, content); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("POLYPUS_CONFIG", path)
+	_, err := LoadRouterConfig(ServeOptions{})
+	if err == nil || !strings.Contains(err.Error(), "extra_body is only supported on OpenRouter") {
+		t.Fatalf("got %v", err)
+	}
+}
