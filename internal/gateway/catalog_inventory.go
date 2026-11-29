@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/behaviorengineering/polypus/internal/clients/catalog"
+	"github.com/behaviorengineering/polypus/internal/clients/cloudflare"
 	"github.com/behaviorengineering/polypus/internal/config"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 )
@@ -45,7 +46,25 @@ func catalogClient[C strictLister](get func(config.BackendDef) (C, error), b con
 // catalog.
 func (h modelsHandler) catalogInventory(ctx context.Context, b config.BackendDef, client strictLister) []openaiModel {
 	var out []openaiModel
+	var listJSON []byte
 	if execErr := h.upstreams.Execute(ctx, b.ID, func() error {
+		if cf, ok := client.(*cloudflare.Client); ok && backendHostPriceSyncEnabled(b.ID) {
+			models, raw, listErr := cf.ListModelsStrictWithSearchJSON(ctx)
+			if listErr != nil {
+				return gatewayErr(listErr, "gateway.catalogInventory", "list models").With("backend", b.ID)
+			}
+			listJSON = raw
+			out = make([]openaiModel, 0, len(models.Data))
+			for _, m := range models.Data {
+				out = append(out, openaiModel{
+					ID:      prefixModelID(b.ID, m.ID),
+					Object:  objectModel,
+					Created: m.Created,
+					OwnedBy: firstNonEmpty(m.OwnedBy, b.ID),
+				})
+			}
+			return nil
+		}
 		models, listErr := client.ListModelsStrict(ctx)
 		if listErr != nil {
 			return gatewayErr(listErr, "gateway.catalogInventory", "list models").With("backend", b.ID)
@@ -62,6 +81,10 @@ func (h modelsHandler) catalogInventory(ctx context.Context, b config.BackendDef
 		return nil
 	}); execErr != nil {
 		h.log.Warn("polypus: models catalog fetch failed", "backend", b.ID, "err", execErr)
+	}
+	if len(listJSON) > 0 && len(out) > 0 {
+		h.cache.putListJSON(b.ID, listJSON)
+		h.syncHostPrices(ctx, b, listJSON)
 	}
 	return out
 }

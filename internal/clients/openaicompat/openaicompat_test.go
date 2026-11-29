@@ -29,7 +29,7 @@ func TestListModelsSendsAuthAndParsesTheList(t *testing.T) {
 		_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"m1","created":7,"owned_by":"x"},{"id":"  "}]}`))
 	}))
 	t.Cleanup(srv.Close)
-	models, err := testClient(srv).ListModels(bounded(t), srv.URL+"/v1/models", "Bearer k")
+	models, _, err := testClient(srv).ListModels(bounded(t), srv.URL+"/v1/models", "Bearer k")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestListModelsFailsOnANon2xx(t *testing.T) {
 		http.Error(w, "nope", http.StatusUnauthorized)
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := testClient(srv).ListModels(bounded(t), srv.URL, ""); derrors.CodeOf(err) != derrors.CodeUnauthorized {
+	if _, _, err := testClient(srv).ListModels(bounded(t), srv.URL, ""); derrors.CodeOf(err) != derrors.CodeUnauthorized {
 		t.Fatalf("a 401 list must fail as unauthorized, not a 502: %v", err)
 	}
 }
@@ -63,7 +63,7 @@ func TestListModelsFailsOnANon2xx(t *testing.T) {
 func TestListModelsMapsA404ToNotFound(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
-	if _, err := testClient(srv).ListModels(bounded(t), srv.URL, ""); derrors.CodeOf(err) != derrors.CodeNotFound {
+	if _, _, err := testClient(srv).ListModels(bounded(t), srv.URL, ""); derrors.CodeOf(err) != derrors.CodeNotFound {
 		t.Fatalf("a 404 list must fail as not found: %v", err)
 	}
 }
@@ -93,7 +93,7 @@ func TestCallsFailClosedWithoutADeadline(t *testing.T) {
 }
 
 func TestZeroClientIsRejected(t *testing.T) {
-	if _, err := (Client{}).ListModels(context.Background(), "http://x", ""); derrors.CodeOf(err) != derrors.CodeInternal {
+	if _, _, err := (Client{}).ListModels(context.Background(), "http://x", ""); derrors.CodeOf(err) != derrors.CodeInternal {
 		t.Fatalf("a client without HTTP or policies must be rejected: %v", err)
 	}
 }

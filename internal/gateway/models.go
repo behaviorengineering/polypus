@@ -41,13 +41,14 @@ type openaiModelList struct {
 }
 
 type modelsInventoryCache struct {
-	mu    sync.Mutex
-	byKey map[string]modelsCacheEntry
-	dirty bool // put since the last flush.
-	ttl   time.Duration
-	path  string
-	now   func() time.Time
-	log   *slog.Logger
+	mu       sync.Mutex
+	byKey    map[string]modelsCacheEntry
+	listJSON map[string][]byte
+	dirty    bool // put since the last flush.
+	ttl      time.Duration
+	path     string
+	now      func() time.Time
+	log      *slog.Logger
 	// writeMu orders disk writes, so an older snapshot never lands after a newer one.
 	writeMu sync.Mutex
 }
@@ -145,6 +146,31 @@ func (c *modelsInventoryCache) get(key string) ([]openaiModel, bool) {
 	out := make([]openaiModel, len(e.Models))
 	copy(out, e.Models)
 	return out, true
+}
+
+func (c *modelsInventoryCache) putListJSON(key string, raw []byte) {
+	if c == nil || key == "" || len(raw) == 0 {
+		return
+	}
+	c.mu.Lock()
+	if c.listJSON == nil {
+		c.listJSON = make(map[string][]byte)
+	}
+	c.listJSON[key] = append([]byte(nil), raw...)
+	c.mu.Unlock()
+}
+
+func (c *modelsInventoryCache) getListJSON(key string) ([]byte, bool) {
+	if c == nil {
+		return nil, false
+	}
+	c.mu.Lock()
+	raw, ok := c.listJSON[key]
+	c.mu.Unlock()
+	if !ok || len(raw) == 0 {
+		return nil, false
+	}
+	return append([]byte(nil), raw...), true
 }
 
 func (c *modelsInventoryCache) put(key string, models []openaiModel) {
@@ -433,7 +459,7 @@ func (h modelsHandler) mergeOpenRouterDecisionModels(ctx context.Context, inboun
 	var decisions []openaiModel
 	err := h.upstreams.Execute(ctx, b.ID, func() error {
 		var fetchErr error
-		decisions, fetchErr = h.fetchBackendModelsAtURL(ctx, inboundAuth, b, openRouterModelsListURL(b.BaseURL, "decisions"))
+		decisions, fetchErr = h.fetchBackendModelsAtURL(ctx, inboundAuth, b, openRouterModelsListURL(b.BaseURL, "decisions"), false)
 		return fetchErr
 	})
 	if err != nil {
@@ -462,7 +488,7 @@ func openRouterModelsListURL(base string, modality string) string {
 	return withOutputModalities(openAIModelsURL(base), modality)
 }
 
-func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth string, b config.BackendDef, target string) ([]openaiModel, error) {
+func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth string, b config.BackendDef, target string, syncPrices bool) ([]openaiModel, error) {
 	const op = "gateway.fetchBackendModels"
 	// A remote backend gets its own credential or nothing: the caller's
 	// Authorization header never leaves for a third-party provider.
@@ -476,15 +502,20 @@ func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth 
 	}
 	// ctx carries the models pass budget (withModelsBudget); the client fails closed
 	// without a deadline.
-	models, err := h.compat.ListModels(ctx, target, auth)
+	models, raw, err := h.compat.ListModels(ctx, target, auth)
 	if err != nil {
 		return nil, gatewayErr(err, op, "list").With("backend", b.ID)
 	}
-	return publicModels(models, b.ID), nil
+	out := publicModels(models, b.ID)
+	if syncPrices && len(raw) > 0 {
+		h.cache.putListJSON(b.ID, raw)
+		h.syncHostPrices(ctx, b, raw)
+	}
+	return out, nil
 }
 
 func (h modelsHandler) fetchBackendModels(ctx context.Context, inboundAuth string, b config.BackendDef) ([]openaiModel, error) {
-	return h.fetchBackendModelsAtURL(ctx, inboundAuth, b, openAIModelsListURL(b.BaseURL))
+	return h.fetchBackendModelsAtURL(ctx, inboundAuth, b, openAIModelsListURL(b.BaseURL), backendHostPriceSyncEnabled(b.ID))
 }
 
 // publicModels turns a backend's model list into public ids under the backend.

@@ -2,6 +2,7 @@ package cloudflare
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -124,6 +125,61 @@ func (c *Client) ListModelsStrict(ctx context.Context) (ModelList, error) {
 	return catalog.ListStrict(ctx, catalog.Source{Provider: "cloudflare", Backend: c.backendID, Cache: c.cache, Fetch: c.fetchAll, Log: c.log})
 }
 
+// ListModelsStrictWithSearchJSON fetches the catalog and returns a merged models/search
+// JSON body (all pages) for host price parsing. It does not use the catalog cache.
+func (c *Client) ListModelsStrictWithSearchJSON(ctx context.Context) (ModelList, []byte, error) {
+	if ctx == nil {
+		return ModelList{}, nil, derrors.New(derrors.CodeInvalid, "cloudflare.ListModelsStrictWithSearchJSON", "context required")
+	}
+	if c == nil {
+		return ModelList{}, nil, derrors.New(derrors.CodeNotReady, "cloudflare", "not configured")
+	}
+	models, raw, err := c.fetchAllWithSearchJSON(ctx)
+	if err != nil {
+		return ModelList{}, nil, err
+	}
+	return ModelList{Object: catalog.ObjectList, Data: models}, raw, nil
+}
+
+func (c *Client) fetchAllWithSearchJSON(ctx context.Context) ([]Model, []byte, error) {
+	byID := make(map[string]Model)
+	var mergedResults []json.RawMessage
+	for page := 1; ; page++ {
+		if page > modelsMaxPages {
+			return nil, nil, derrors.New(derrors.CodeUnavailable, opModels, fmt.Sprintf("more than %d pages", modelsMaxPages))
+		}
+		pageModels, totalPages, pageRaw, err := c.fetchPageWithRaw(ctx, page)
+		if err != nil {
+			return nil, nil, err
+		}
+		var pageBody struct {
+			Result []json.RawMessage `json:"result"`
+		}
+		if err := json.Unmarshal(pageRaw, &pageBody); err != nil {
+			return nil, nil, derrors.Wrap(err, derrors.CodeUnavailable, opFetchPage, "decode search page")
+		}
+		mergedResults = append(mergedResults, pageBody.Result...)
+		for _, m := range pageModels {
+			byID[m.ID] = m
+		}
+		if totalPages <= 0 || page >= totalPages {
+			break
+		}
+	}
+	out := make([]Model, 0, len(byID))
+	for _, m := range byID {
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	searchJSON, err := json.Marshal(struct {
+		Result []json.RawMessage `json:"result"`
+	}{Result: mergedResults})
+	if err != nil {
+		return nil, nil, derrors.Wrap(err, derrors.CodeInternal, opModels, "marshal merged search")
+	}
+	return out, searchJSON, nil
+}
+
 func (c *Client) fetchAll(ctx context.Context) ([]Model, error) {
 	byID := make(map[string]Model)
 	for page := 1; ; page++ {
@@ -169,10 +225,15 @@ type cfModelSearchEntry struct {
 }
 
 func (c *Client) fetchPage(ctx context.Context, page int) ([]Model, int, error) {
+	models, totalPages, _, err := c.fetchPageWithRaw(ctx, page)
+	return models, totalPages, err
+}
+
+func (c *Client) fetchPageWithRaw(ctx context.Context, page int) ([]Model, int, []byte, error) {
 	base := strings.TrimRight(c.apiBase, "/")
 	u, err := url.Parse(base + "/models/search")
 	if err != nil {
-		return nil, 0, derrors.Wrap(err, derrors.CodeInternal, opFetchPage, "parse url")
+		return nil, 0, nil, derrors.Wrap(err, derrors.CodeInternal, opFetchPage, "parse url")
 	}
 	q := u.Query()
 	q.Set("page", strconv.Itoa(page))
@@ -183,13 +244,16 @@ func (c *Client) fetchPage(ctx context.Context, page int) ([]Model, int, error) 
 	hdr := http.Header{}
 	hdr.Set("Authorization", "Bearer "+c.apiKey)
 	hdr.Set("Accept", "application/json")
-	h := httpx.HTTP{Client: c.httpClient, Policies: c.policies, Dep: c.dep()}
-	body, err := httpx.GetJSON[cfModelsSearchResponse](ctx, h, httpx.JSONGet{Op: opFetchPage, URL: u.String(), Header: hdr, MaxBody: modelsMaxBody})
+	pageRaw, err := c.fetchPageRawBytes(ctx, u.String(), hdr)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
+	}
+	var body cfModelsSearchResponse
+	if err := json.Unmarshal(pageRaw, &body); err != nil {
+		return nil, 0, nil, derrors.Wrap(err, derrors.CodeUnavailable, opFetchPage, "decode")
 	}
 	if !body.Success {
-		return nil, 0, derrors.New(derrors.CodeUnavailable, opFetchPage, firstErrorMessage(body.Errors, "models search failed"))
+		return nil, 0, nil, derrors.New(derrors.CodeUnavailable, opFetchPage, firstErrorMessage(body.Errors, "models search failed"))
 	}
 	out := make([]Model, 0, len(body.Result))
 	for _, e := range body.Result {
@@ -213,7 +277,35 @@ func (c *Client) fetchPage(ctx context.Context, page int) ([]Model, int, error) 
 	if totalPages <= 0 {
 		totalPages = page
 	}
-	return out, totalPages, nil
+	return out, totalPages, pageRaw, nil
+}
+
+func (c *Client) fetchPageRawBytes(ctx context.Context, target string, hdr http.Header) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInternal, opFetchPage, "request")
+	}
+	for k, vals := range hdr {
+		for _, v := range vals {
+			req.Header.Add(k, v)
+		}
+	}
+	h := httpx.HTTP{Client: c.httpClient, Policies: c.policies, Dep: c.dep()}
+	resp, err := h.Policies.Do(ctx, h.Dep, h.Client, req)
+	if err != nil {
+		outbound.CloseResponse(resp)
+		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), opFetchPage, "get")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := httpx.ReadCapped(resp.Body, modelsMaxBody, opFetchPage)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, derrors.New(httpx.StatusCode(resp.StatusCode), opFetchPage, "models search status").
+			With("status", strconv.Itoa(resp.StatusCode))
+	}
+	return raw, nil
 }
 
 func normalizeWorkersAIModelName(name string) string {

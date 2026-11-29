@@ -38,14 +38,14 @@ type Model struct {
 // ListModels GETs the model list at target. auth, when set, is sent as the
 // Authorization header. It accepts the OpenAI {"object":"list","data":[...]} shape and
 // a bare array, and drops entries without an id.
-func (c Client) ListModels(ctx context.Context, target, auth string) ([]Model, error) {
+func (c Client) ListModels(ctx context.Context, target, auth string) ([]Model, []byte, error) {
 	const op = "openaicompat.ListModels"
 	if err := c.check(op); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return nil, derrors.Wrap(err, derrors.CodeInvalid, op, "request")
+		return nil, nil, derrors.Wrap(err, derrors.CodeInvalid, op, "request")
 	}
 	req.Header.Set("Accept", "application/json")
 	if auth != "" {
@@ -54,19 +54,19 @@ func (c Client) ListModels(ctx context.Context, target, auth string) ([]Model, e
 	resp, err := c.Policies.Do(ctx, outbound.DepGateway, c.HTTP, req)
 	if err != nil {
 		outbound.CloseResponse(resp)
-		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "get")
+		return nil, nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "get")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// A rejected key or unknown path is the caller's to fix, not a 502 to retry.
-		return nil, derrors.New(httpx.StatusCode(resp.StatusCode), op, "models list status").
+		return nil, nil, derrors.New(httpx.StatusCode(resp.StatusCode), op, "models list status").
 			With("status", strconv.Itoa(resp.StatusCode))
 	}
 	raw, err := httpx.ReadCapped(resp.Body, modelsMaxBody, op)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return ParseModels(raw), nil
+	return ParseModels(raw), raw, nil
 }
 
 // ParseModels reads an OpenAI model list body, or a bare array of models. A body that
