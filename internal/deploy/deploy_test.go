@@ -136,3 +136,14 @@ func TestComposeEnvLeavesProcessEnvironmentAlone(t *testing.T) {
 		t.Fatalf("no profiles must still override the operator's: %v", off)
 	}
 }
+
+func TestComposeEnvPhoenixBaseURLFollowsObservability(t *testing.T) {
+	on := composeEnv(Options{}, plan{services: images.Services{Observability: true}}, "/serve")
+	if !slices.Contains(on, "POLYPUS_DEPLOY_PHOENIX_BASE_URL="+phoenixEndpoint) {
+		t.Fatalf("observability on: %v", on)
+	}
+	off := composeEnv(Options{}, plan{}, "/serve")
+	if !slices.Contains(off, "POLYPUS_DEPLOY_PHOENIX_BASE_URL=") {
+		t.Fatalf("observability off must clear the Phoenix URL: %v", off)
+	}
+}
