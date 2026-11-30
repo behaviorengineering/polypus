@@ -19,14 +19,14 @@ type recordingHostPriceSync struct {
 	calls []string
 }
 
-func (r *recordingHostPriceSync) SyncAllowListed(_ context.Context, backendID, _ string, allow []string, _ []byte) error {
+func (r *recordingHostPriceSync) ApplyList(_ context.Context, backendID, _ string, allow []string, _ []byte) error {
 	for _, a := range allow {
 		r.calls = append(r.calls, backendID+":"+a)
 	}
 	return nil
 }
 
-func TestPriceSyncOnDeepInfraFetch(t *testing.T) {
+func TestListReadDoesNotApplyHostPrices(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{{
@@ -62,6 +62,8 @@ func TestPriceSyncOnDeepInfraFetch(t *testing.T) {
 		compat:    openaicompat.Client{HTTP: srv.Client(), Policies: policies},
 		priceSync: rec,
 		upstreams: upstream.NewBoard(),
+		cache:     newModelsInventoryCache(testResponder.log, time.Hour, func() time.Time { return time.Unix(1, 0) }),
+		syncLife:  context.Background(),
 	}
 	b, ok := reg.Backend("deepinfra")
 	if !ok {
@@ -73,8 +75,8 @@ func TestPriceSyncOnDeepInfraFetch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rec.calls) != 1 || rec.calls[0] != "deepinfra:google/gemma-4-26B-A4B-it" {
-		t.Fatalf("calls=%v", rec.calls)
+	if len(rec.calls) != 0 {
+		t.Fatalf("list read applied prices: %v", rec.calls)
 	}
 	if len(models) != 1 || models[0].Pricing == nil {
 		t.Fatalf("pricing %+v", models)
@@ -82,8 +84,9 @@ func TestPriceSyncOnDeepInfraFetch(t *testing.T) {
 	if models[0].Pricing.Prompt != 0.07 || models[0].Pricing.Completion != 0.34 {
 		t.Fatalf("prompt/completion %+v", models[0].Pricing)
 	}
-	if models[0].Pricing.CacheRead != nil || models[0].Pricing.CacheWrite != nil {
-		t.Fatalf("cache %+v, want omitted", models[0].Pricing)
+	h.applyHostPricesForBackend(b, allowedDownstreamModels(b))
+	if len(rec.calls) != 1 || rec.calls[0] != "deepinfra:google/gemma-4-26B-A4B-it" {
+		t.Fatalf("calls=%v", rec.calls)
 	}
 }
 
@@ -109,6 +112,8 @@ func TestPriceSyncSkipsGeminiBackend(t *testing.T) {
 		compat:    openaicompat.Client{HTTP: srv.Client(), Policies: policies},
 		priceSync: rec,
 		upstreams: upstream.NewBoard(),
+		cache:     newModelsInventoryCache(testResponder.log, time.Hour, func() time.Time { return time.Unix(1, 0) }),
+		syncLife:  context.Background(),
 	}
 	b, _ := reg.Backend("gemini_paid")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -116,6 +121,7 @@ func TestPriceSyncSkipsGeminiBackend(t *testing.T) {
 	if _, err := h.fetchBackendModelsAtURL(ctx, "", b, srv.URL+"/v1/models", backendHostPriceSyncEnabled(b.ID)); err != nil {
 		t.Fatal(err)
 	}
+	h.applyHostPricesForBackend(b, allowedDownstreamModels(b))
 	if len(rec.calls) != 0 {
 		t.Fatalf("calls=%v", rec.calls)
 	}

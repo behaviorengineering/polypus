@@ -489,7 +489,7 @@ func openRouterModelsListURL(base string, modality string) string {
 	return withOutputModalities(openAIModelsURL(base), modality)
 }
 
-func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth string, b config.BackendDef, target string, syncPrices bool) ([]openaiModel, error) {
+func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth string, b config.BackendDef, target string, rememberList bool) ([]openaiModel, error) {
 	const op = "gateway.fetchBackendModels"
 	// A remote backend gets its own credential or nothing: the caller's
 	// Authorization header never leaves for a third-party provider.
@@ -507,10 +507,9 @@ func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth 
 	if err != nil {
 		return nil, gatewayErr(err, op, "list").With("backend", b.ID)
 	}
-	out := attachHostPricing(b, publicModels(models, b.ID), raw)
-	if syncPrices && len(raw) > 0 {
+	out := attachHostPricing(h.log, b, publicModels(models, b.ID), raw)
+	if rememberList && len(raw) > 0 {
 		h.cache.putListJSON(b.ID, raw)
-		h.syncHostPrices(ctx, b, raw)
 	}
 	return out, nil
 }

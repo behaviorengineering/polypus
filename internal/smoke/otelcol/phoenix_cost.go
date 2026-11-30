@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"regexp"
 	"time"
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
-	"github.com/behaviorengineering/polypus/internal/gateway"
+	"github.com/behaviorengineering/polypus/internal/hostprices"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -112,12 +114,21 @@ func syncHostPriceSmokeModel(ctx context.Context, opts CollectorOptions, suffix 
 	if err != nil {
 		return "", derrors.Wrap(err, derrors.CodeInternal, opRunCollector, "host price fixture")
 	}
-	if err := (gateway.HostPriceSyncConfig{
+	httpClient := opts.HTTP
+	if httpClient == nil {
+		httpClient = http.DefaultClient
+	}
+	log := opts.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	if err := (hostprices.Config{
 		BaseURL:    opts.PhoenixBaseURL,
 		APIKey:     opts.PhoenixAPIKey,
-		Logger:     opts.Logger,
-		HTTPClient: opts.HTTP,
-	}).SyncAllowListed(ctx, hostPriceSmokeProvider, hostPriceSmokeKind, []string{hostModel}, listJSON); err != nil {
+		Logger:     log,
+		HTTPClient: httpClient,
+		Policies:   opts.Policies,
+	}).ApplyList(ctx, hostPriceSmokeProvider, hostPriceSmokeKind, []string{hostModel}, listJSON); err != nil {
 		return "", derrors.Wrap(err, derrors.CodeUnavailable, opRunCollector, "phoenix host price sync")
 	}
 	return hostModel, nil

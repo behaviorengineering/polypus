@@ -91,6 +91,7 @@ func prepare(ctx, refreshCtx context.Context, g *gatewayHandler, opts config.Ser
 	if err := probeRemoteCredentials(probeCtx, g.registry.Config(), g.clients.cf); err != nil {
 		return wait, err
 	}
+	g.models.syncLife = refreshCtx
 	if g.models.inventory.Warmup {
 		// collectModelsWith sets the models pass budget, once per pass.
 		g.models.warmInventory(ctx, false)

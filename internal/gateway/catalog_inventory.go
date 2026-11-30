@@ -84,8 +84,7 @@ func (h modelsHandler) catalogInventory(ctx context.Context, b config.BackendDef
 	}
 	if len(listJSON) > 0 && len(out) > 0 {
 		h.cache.putListJSON(b.ID, listJSON)
-		out = attachHostPricing(b, out, listJSON)
-		h.syncHostPrices(ctx, b, listJSON)
+		out = attachHostPricing(h.log, b, out, listJSON)
 	}
 	return out
 }
