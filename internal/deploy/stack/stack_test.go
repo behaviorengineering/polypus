@@ -141,6 +141,27 @@ func TestPhoenixAuthDisabled(t *testing.T) {
 	}
 }
 
+// TestGatewayPhoenixBaseURLFromDeployEnv fails when the gateway drops the
+// deploy-owned Phoenix URL, which is what fills Settings → Models custom rows.
+func TestGatewayPhoenixBaseURLFromDeployEnv(t *testing.T) {
+	var doc struct {
+		Services map[string]struct {
+			Environment map[string]string `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(composeFile, &doc); err != nil {
+		t.Fatal(err)
+	}
+	gateway, ok := doc.Services["gateway"]
+	if !ok {
+		t.Fatal("compose file has no gateway service")
+	}
+	got := gateway.Environment["PHOENIX_BASE_URL"]
+	if !strings.Contains(got, "POLYPUS_DEPLOY_PHOENIX_BASE_URL") {
+		t.Fatalf("gateway PHOENIX_BASE_URL=%q, want POLYPUS_DEPLOY_PHOENIX_BASE_URL", got)
+	}
+}
+
 // TestStackFileModes checks the collector configs the containers read are 0644 and
 // every other stack file 0600, also when an earlier deploy left them 0600.
 func TestStackFileModes(t *testing.T) {
