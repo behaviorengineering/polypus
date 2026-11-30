@@ -59,6 +59,7 @@ func (h modelsHandler) warmInventory(ctx context.Context, asInventory bool) {
 	// Warmup has no caller, so no inbound credential reaches local backends.
 	models := h.collectModelsWith(ctx, "", asInventory, h.refreshBackend)
 	h.log.Info("polypus: models inventory warmed", "inventory_view", asInventory, "count", len(models))
+	h.applyHostPricesAfterInventory()
 }
 
 // startModelsRefreshLoop runs the refresh loop until refreshCtx is done. wait blocks

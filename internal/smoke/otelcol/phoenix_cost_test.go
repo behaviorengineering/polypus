@@ -13,7 +13,7 @@ import (
 	"time"
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
-	"github.com/behaviorengineering/polypus/internal/gateway"
+	"github.com/behaviorengineering/polypus/internal/hostprices"
 )
 
 func TestProvePhoenixCostLive(t *testing.T) {
@@ -38,7 +38,7 @@ func TestHostPriceSmokeListJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := gateway.ParseCloudflareSearchModelRate("@cf/polypus/host-price-smoke-test", raw)
+	got, err := hostprices.ParseRate(hostprices.KindCloudflare, "@cf/polypus/host-price-smoke-test", raw)
 	if err != nil {
 		t.Fatal(err)
 	}

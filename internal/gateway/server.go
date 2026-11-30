@@ -26,6 +26,7 @@ import (
 	"github.com/behaviorengineering/polypus/internal/gateway/landing"
 	"github.com/behaviorengineering/polypus/internal/gateway/router"
 	"github.com/behaviorengineering/polypus/internal/gateway/upstream"
+	"github.com/behaviorengineering/polypus/internal/hostprices"
 	"github.com/behaviorengineering/polypus/internal/observability"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -90,7 +91,8 @@ type modelsHandler struct {
 	clients   backendClients
 	upstreams *upstream.Board
 	compat    openaicompat.Client
-	priceSync hostPriceSyncer
+	priceSync hostprices.Syncer
+	syncLife  context.Context
 }
 
 // healthHandler serves the health probes and the failure dumps.
@@ -258,10 +260,20 @@ func (c sharedConfig) createShared() (*gatewayHandler, error) {
 		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeInternal), op, "batch service")
 	}
 
+	priceSync, err := hostprices.Config{
+		BaseURL:    os.Getenv("PHOENIX_BASE_URL"),
+		APIKey:     os.Getenv("PHOENIX_API_KEY"),
+		Logger:     ho.logger,
+		HTTPClient: tracedProbeClient,
+		Policies:   ho.policies,
+	}.CreateSyncer()
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeInvalid), op, "phoenix host price sync")
+	}
 	models := modelsHandler{
 		responder: rs, registry: reg, cache: newModelsInventoryCache(ho.logger, inventory.CacheTTL, ho.clock),
 		inventory: inventory, clients: clients, upstreams: upstreams, compat: compat,
-		priceSync: newPhoenixHostPriceSync(os.Getenv("PHOENIX_BASE_URL"), os.Getenv("PHOENIX_API_KEY"), ho.logger, tracedProbeClient),
+		priceSync: priceSync,
 	}
 	return &gatewayHandler{
 		responder:      rs,
