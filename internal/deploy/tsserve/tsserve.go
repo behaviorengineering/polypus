@@ -1,5 +1,6 @@
 // Package tsserve renders the Tailscale serve config for a deploy: HTTPS on 443 to
-// the gateway, and the observability ports forwarded only when those services run.
+// the gateway, HTTPS on Phoenix and HyperDX UI ports when those services run, and
+// raw TCP for OTLP.
 package tsserve
 
 import (
@@ -11,14 +12,17 @@ import (
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 )
 
-// certDomain is expanded by the Tailscale container to the node's own name.
+// certDomain is expanded by the Tailscale container to the node's own name on 443.
 const certDomain = "${TS_CERT_DOMAIN}:443"
 
-// observabilityForwards are the tailnet ports forwarded to the collector, Phoenix
-// and HyperDX inside the compose network.
-var observabilityForwards = map[string]string{
+// otlpForwards are tailnet TCP ports to the collector. Clients speak OTLP, not HTTPS.
+var otlpForwards = map[string]string{
 	"4317": stack.ServiceOtelcol + ":4317",
 	"4318": stack.ServiceOtelcol + ":4318",
+}
+
+// uiHTTPSForwards are Tailscale HTTPS ports that proxy Phoenix and HyperDX.
+var uiHTTPSForwards = map[string]string{
 	"6006": stack.ServicePhoenix + ":6006",
 	"8080": stack.ServiceHyperDX + ":8080",
 }
@@ -45,19 +49,34 @@ type serveConfig struct {
 	AllowFunnel map[string]bool       `json:"AllowFunnel"`
 }
 
-// render returns serve.json: 443 proxies to the gateway, and with observability the
-// OTLP, Phoenix and HyperDX ports forward over the tailnet. Funnel stays off.
+func webHost(port string) string {
+	return "${TS_CERT_DOMAIN}:" + port
+}
+
+func httpsWeb(proxy string) webServer {
+	return webServer{Handlers: map[string]webHandler{"/": {Proxy: proxy}}}
+}
+
+// render returns serve.json: 443 proxies to the gateway; with observability,
+// Phoenix :6006 and HyperDX :8080 terminate Tailscale TLS, and OTLP stays TCP.
+// Funnel stays off.
 func render(observability bool) ([]byte, error) {
 	cfg := serveConfig{
 		TCP: map[string]tcpHandler{"443": {HTTPS: true}},
 		Web: map[string]webServer{
-			certDomain: {Handlers: map[string]webHandler{"/": {Proxy: gatewayProxy}}},
+			certDomain: httpsWeb(gatewayProxy),
 		},
 		AllowFunnel: map[string]bool{certDomain: false},
 	}
 	if observability {
-		for port, target := range observabilityForwards {
+		for port, target := range otlpForwards {
 			cfg.TCP[port] = tcpHandler{TCPForward: target}
+		}
+		for port, target := range uiHTTPSForwards {
+			host := webHost(port)
+			cfg.TCP[port] = tcpHandler{HTTPS: true}
+			cfg.Web[host] = httpsWeb("http://" + target) // NOSONAR: compose-network hop; Tailscale terminates TLS.
+			cfg.AllowFunnel[host] = false
 		}
 	}
 	out, err := json.MarshalIndent(cfg, "", "  ")

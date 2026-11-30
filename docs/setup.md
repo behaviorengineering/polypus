@@ -60,7 +60,7 @@ polypus deploy init
 | `identifier` | A short name for this environment, such as `laptop`, in lower-case letters, digits and hyphens. It names the containers, the tailnet device (`polypus-laptop`) and the keyring entries, so pick it once and keep it. |
 | `tailnet` | Your tailnet name from the Tailscale DNS page, such as `tail1234.ts.net`. |
 
-Keep `observability: true`. It runs Phoenix, HyperDX and an OpenTelemetry collector beside the gateway, so every call is traced and you can see exactly what your tools sent and got back. Phoenix answers on port 6006 and HyperDX on port 8080 of your gateway's address.
+Keep `observability: true`. It runs Phoenix, HyperDX and an OpenTelemetry collector beside the gateway, so every call is traced and you can see exactly what your tools sent and got back. Phoenix answers at `https://<gateway-host>:6006` and HyperDX at `https://<gateway-host>:8080` (Tailscale Serve TLS). OTLP stays TCP on `:4317` and `:4318`.
 
 The second file, `gateway.yaml`, is the gateway's own configuration. It runs every model through OpenRouter and defines `router/turno`, a chat route that goes to Claude Sonnet and that Digizoo's own tools use for chat. You can deploy it as it is.
 

@@ -14,8 +14,8 @@ const clickHouseFallbackEnv = "POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK"
 
 // ResolveCollectorOptions fills empty OTLP and observability URLs from operator env.
 // gatewayURL is the deployed gateway (empty reads POLYPUS_BASE_URL). When it is a
-// remote host, such as the environment's tailnet address, observability UIs use plain
-// http on tailnet TCP-forwarded ports (6006, 8080) and OTLP HTTP on :4318. When it is
+// remote host, such as the environment's tailnet address, observability UIs use
+// https on Tailscale Serve ports (6006, 8080) and OTLP HTTP on :4318. When it is
 // a loopback host, the local stack (go tool task serve, docker-compose.yml) is
 // assumed on that host: OTLP gRPC on OTELCOL_OTLP_GRPC_PORT (4317), Phoenix on
 // PHOENIX_PORT (6006) and HyperDX on HYPERDX_PORT (8080). With no gateway named,
@@ -50,9 +50,9 @@ func ResolveCollectorOptions(in CollectorOptions, gatewayURL string) CollectorOp
 		out.PhoenixBaseURL = strings.TrimSpace(os.Getenv("PHOENIX_BASE_URL"))
 	}
 	if strings.TrimSpace(out.PhoenixBaseURL) == "" && isRemote {
-		out.PhoenixBaseURL = observabilityHTTPBase(remoteHost, "6006")
+		out.PhoenixBaseURL = observabilityHTTPSBase(remoteHost, "6006")
 	} else if isRemote {
-		out.PhoenixBaseURL = coerceObservabilityHTTP(remoteHost, out.PhoenixBaseURL, "6006")
+		out.PhoenixBaseURL = coerceObservabilityUI(remoteHost, out.PhoenixBaseURL, "6006")
 	}
 	if strings.TrimSpace(out.PhoenixBaseURL) == "" && isLoopback {
 		out.PhoenixBaseURL = observabilityHTTPBase(remoteHost, localPort("PHOENIX_PORT", "6006"))
@@ -62,9 +62,9 @@ func ResolveCollectorOptions(in CollectorOptions, gatewayURL string) CollectorOp
 		out.HyperDXBaseURL = strings.TrimSpace(os.Getenv("HYPERDX_BASE_URL"))
 	}
 	if strings.TrimSpace(out.HyperDXBaseURL) == "" && isRemote {
-		out.HyperDXBaseURL = observabilityHTTPBase(remoteHost, "8080")
+		out.HyperDXBaseURL = observabilityHTTPSBase(remoteHost, "8080")
 	} else if isRemote {
-		out.HyperDXBaseURL = coerceObservabilityHTTP(remoteHost, out.HyperDXBaseURL, "8080")
+		out.HyperDXBaseURL = coerceObservabilityUI(remoteHost, out.HyperDXBaseURL, "8080")
 	}
 	if strings.TrimSpace(out.HyperDXBaseURL) == "" && isLoopback {
 		out.HyperDXBaseURL = observabilityHTTPBase(remoteHost, localPort("HYPERDX_PORT", "8080"))
@@ -117,18 +117,20 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// observabilityHTTPBase is plain HTTP on purpose: the Tailscale serve config (tsserve) forwards the
-// collector, Phoenix and HyperDX ports as raw TCP on the tailnet, where WireGuard
-// already encrypts the traffic, so those ports have no TLS to speak. The local stack
-// on a loopback host has no TLS either.
+// observabilityHTTPBase is plain HTTP for OTLP TCP forwards and the local stack.
 func observabilityHTTPBase(host, port string) string {
-	return "http://" + net.JoinHostPort(host, port) // NOSONAR go:S5332 tailnet TCP forward (WireGuard) or loopback.
+	return "http://" + net.JoinHostPort(host, port) // NOSONAR go:S5332 OTLP TCP forward or loopback.
 }
 
-func coerceObservabilityHTTP(gatewayHost, baseURL, port string) string {
+// observabilityHTTPSBase is Tailscale Serve TLS on Phoenix and HyperDX UI ports.
+func observabilityHTTPSBase(host, port string) string {
+	return "https://" + net.JoinHostPort(host, port)
+}
+
+func coerceObservabilityUI(gatewayHost, baseURL, port string) string {
 	baseURL = strings.TrimSpace(baseURL)
 	if baseURL == "" {
-		return observabilityHTTPBase(gatewayHost, port)
+		return observabilityHTTPSBase(gatewayHost, port)
 	}
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -137,7 +139,7 @@ func coerceObservabilityHTTP(gatewayHost, baseURL, port string) string {
 	if u.Hostname() != gatewayHost {
 		return baseURL
 	}
-	return observabilityHTTPBase(gatewayHost, port)
+	return observabilityHTTPSBase(gatewayHost, port)
 }
 
 func firstNonEmpty(values ...string) string {

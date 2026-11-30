@@ -142,7 +142,7 @@ func TestLandingObservabilityUsesHostPorts(t *testing.T) {
 	if strings.Contains(body, `href="/phoenix/"`) || strings.Contains(body, `href="/hyperdx/"`) {
 		t.Fatalf("expected port-based observability links, body:\n%s", body)
 	}
-	if !strings.Contains(body, `href="http://polypus.example:6006/"`) || !strings.Contains(body, `href="http://polypus.example:8080/"`) {
+	if !strings.Contains(body, `href="https://polypus.example:6006/"`) || !strings.Contains(body, `href="https://polypus.example:8080/"`) {
 		t.Fatalf("missing host-port hrefs, body:\n%s", body)
 	}
 	if strings.Contains(body, `href="https://polypus.example:4317"`) || strings.Contains(body, `href="https://polypus.example:4318"`) {
