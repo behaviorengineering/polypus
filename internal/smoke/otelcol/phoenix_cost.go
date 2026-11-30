@@ -4,25 +4,33 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"time"
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
+	"github.com/behaviorengineering/polypus/internal/gateway"
 	"go.opentelemetry.io/otel/attribute"
 )
 
 const (
-	openaiCostSmokeModel       = "gpt-4o"
-	openaiCostSmokeProvider    = "openai"
-	customCostSmokeProvider    = "polypus-smoke"
-	customCostSmokePrefix      = "cf_local/@cf/polypus-cost-smoke-"
-	smokePromptTokens          = int64(10)
-	smokeCompletionTokens      = int64(5)
-	smokeTotalTokens           = int64(15)
-	customPromptUSDPerMTok     = 1_000_000.0
-	customCompletionUSDPerMTok = 2_000_000.0
+	openaiCostSmokeModel        = "gpt-4o"
+	openaiCostSmokeProvider     = "openai"
+	customCostSmokeProvider     = "polypus-smoke"
+	customCostSmokePrefix       = "cf_local/@cf/polypus-cost-smoke-"
+	hostPriceSmokeProvider      = "cf_local"
+	hostPriceSmokeKind          = "cloudflare"
+	hostPriceSmokePrefix        = "@cf/polypus/host-price-smoke-"
+	hostPriceSmokePromptUSD     = 1000.0
+	hostPriceSmokeCompletionUSD = 2000.0
+	hostPriceSmokeJSONPrice     = "price"
+	smokePromptTokens           = int64(10)
+	smokeCompletionTokens       = int64(5)
+	smokeTotalTokens            = int64(15)
+	customPromptUSDPerMTok      = 1_000_000.0
+	customCompletionUSDPerMTok  = 2_000_000.0
 	// phoenixModelStoreRefresh is one tick past Phoenix GenerativeModelStore's
 	// default 5s CostModelLookup refresh. createModel writes the DB row at
 	// once; ingest still prices from the previous cache, and that cost is
@@ -31,8 +39,9 @@ const (
 )
 
 // provePhoenixCost is the operator proof for Phoenix Settings → Models: seed a
-// custom namePattern via GraphQL createModel, export one matching LLM span and
-// one LiteLLM-priced leaf, then wait until each trace has costSummary > 0.
+// custom namePattern via GraphQL createModel, upsert one host-synced Cloudflare
+// slug the way inventory warmup does, export matching LLM spans plus a
+// LiteLLM-priced leaf, then wait until each trace has costSummary > 0.
 func provePhoenixCost(ctx context.Context, opts CollectorOptions) error {
 	suffix, err := smokeModelSuffix()
 	if err != nil {
@@ -50,6 +59,10 @@ func provePhoenixCost(ctx context.Context, opts CollectorOptions) error {
 	}); err != nil {
 		return derrors.Wrap(err, derrors.CodeUnavailable, opRunCollector, "phoenix createModel")
 	}
+	hostModel, err := syncHostPriceSmokeModel(ctx, opts, suffix)
+	if err != nil {
+		return err
+	}
 	if err := sleepContext(ctx, phoenixModelStoreRefresh); err != nil {
 		return derrors.Wrap(err, contextCodeOr(ctx, derrors.CodeTimeout), opRunCollector, "context ended before phoenix cost was confirmed")
 	}
@@ -62,49 +75,113 @@ func provePhoenixCost(ctx context.Context, opts CollectorOptions) error {
 	if err != nil {
 		return derrors.Wrap(err, contextCodeOr(ctx, derrors.CodeUnavailable), opRunCollector, "otlp custom cost export")
 	}
+	hostTrace, err := exportLLMCostSpan(ctx, opts.OTLPEndpoint, "polypus-local-collector-smoke-cost-host", hostModel, hostPriceSmokeProvider)
+	if err != nil {
+		return derrors.Wrap(err, contextCodeOr(ctx, derrors.CodeUnavailable), opRunCollector, "otlp host cost export")
+	}
 	opts.Logger.Info("collector smoke: phoenix cost export ok",
-		"custom_trace_id", customTrace, "openai_trace_id", openaiTrace, "custom_model", customModel)
+		"custom_trace_id", customTrace, "openai_trace_id", openaiTrace, "host_trace_id", hostTrace,
+		"custom_model", customModel, "host_model", hostModel)
 
 	if err := waitProbe(ctx, opts.PollInterval, func() error {
-		next, err := probePhoenixCost(ctx, opts, customTrace, openaiTrace, customModel)
-		if next != "" {
-			customTrace = next
+		nextCustom, nextHost, err := probePhoenixCost(ctx, opts, customTrace, openaiTrace, customModel, hostTrace, hostModel)
+		if nextCustom != "" {
+			customTrace = nextCustom
 			opts.Logger.Info("collector smoke: re-exported custom cost span", "custom_trace_id", customTrace)
+		}
+		if nextHost != "" {
+			hostTrace = nextHost
+			opts.Logger.Info("collector smoke: re-exported host cost span", "host_trace_id", hostTrace)
 		}
 		return err
 	}, "phoenix cost not confirmed before the deadline", "context ended before phoenix cost was confirmed"); err != nil {
 		return err
 	}
-	opts.Logger.Info("collector smoke: phoenix cost ok", "custom_trace_id", customTrace, "openai_trace_id", openaiTrace)
+	opts.Logger.Info("collector smoke: phoenix cost ok",
+		"custom_trace_id", customTrace, "openai_trace_id", openaiTrace, "host_trace_id", hostTrace)
 	return nil
 }
 
-// probePhoenixCost returns a replacement custom trace id when that leaf was
+// syncHostPriceSmokeModel upserts a unique Cloudflare slug through the gateway
+// host-price path. The LLM span uses that downstream id because Bifrost children
+// (the spans that carry token counts) set llm.model_name to it, and Phoenix
+// namePattern is the quoted downstream slug.
+func syncHostPriceSmokeModel(ctx context.Context, opts CollectorOptions, suffix string) (string, error) {
+	hostModel := hostPriceSmokePrefix + suffix
+	listJSON, err := hostPriceSmokeListJSON(hostModel)
+	if err != nil {
+		return "", derrors.Wrap(err, derrors.CodeInternal, opRunCollector, "host price fixture")
+	}
+	if err := (gateway.HostPriceSyncConfig{
+		BaseURL:    opts.PhoenixBaseURL,
+		APIKey:     opts.PhoenixAPIKey,
+		Logger:     opts.Logger,
+		HTTPClient: opts.HTTP,
+	}).SyncAllowListed(ctx, hostPriceSmokeProvider, hostPriceSmokeKind, []string{hostModel}, listJSON); err != nil {
+		return "", derrors.Wrap(err, derrors.CodeUnavailable, opRunCollector, "phoenix host price sync")
+	}
+	return hostModel, nil
+}
+
+func hostPriceSmokeListJSON(downstream string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"result": []map[string]any{{
+			"name": downstream,
+			"properties": []map[string]any{{
+				"property_id": hostPriceSmokeJSONPrice,
+				"value": []map[string]any{
+					{"unit": "per M input tokens", hostPriceSmokeJSONPrice: hostPriceSmokePromptUSD},
+					{"unit": "per M output tokens", hostPriceSmokeJSONPrice: hostPriceSmokeCompletionUSD},
+				},
+			}},
+		}},
+	})
+}
+
+// probePhoenixCost returns replacement custom and host trace ids when a leaf was
 // ingested unpriced (Phoenix priced from a stale model cache).
-func probePhoenixCost(ctx context.Context, opts CollectorOptions, customTrace, openaiTrace, customModel string) (string, error) {
+func probePhoenixCost(ctx context.Context, opts CollectorOptions, customTrace, openaiTrace, customModel, hostTrace, hostModel string) (string, string, error) {
+	var nextCustom, nextHost string
+	var errs []error
+
 	custom, err := phoenixTraceCostGraphQL(ctx, opts, customTrace)
 	if err != nil {
-		return "", fmt.Errorf("custom leaf: %w", err)
+		return "", "", fmt.Errorf("custom leaf: %w", err)
 	}
 	if customNeedsReexport(custom) {
 		next, expErr := exportLLMCostSpan(ctx, opts.OTLPEndpoint, "polypus-local-collector-smoke-cost-custom",
 			customModel, customCostSmokeProvider)
 		if expErr != nil {
-			return "", fmt.Errorf("custom leaf re-export: %w", expErr)
+			return "", "", fmt.Errorf("custom leaf re-export: %w", expErr)
 		}
-		return next, fmt.Errorf("phoenix cost: custom leaf ingested before model store refresh")
-	}
-	var errs []error
-	if err := costProbeError("custom leaf", custom); err != nil {
+		nextCustom = next
+		errs = append(errs, fmt.Errorf("phoenix cost: custom leaf ingested before model store refresh"))
+	} else if err := costProbeError("custom leaf", custom); err != nil {
 		errs = append(errs, err)
 	}
+
+	host, err := phoenixTraceCostGraphQL(ctx, opts, hostTrace)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("host leaf: %w", err))
+	} else if customNeedsReexport(host) {
+		next, expErr := exportLLMCostSpan(ctx, opts.OTLPEndpoint, "polypus-local-collector-smoke-cost-host",
+			hostModel, hostPriceSmokeProvider)
+		if expErr != nil {
+			return nextCustom, "", fmt.Errorf("host leaf re-export: %w", expErr)
+		}
+		nextHost = next
+		errs = append(errs, fmt.Errorf("phoenix cost: host leaf ingested before model store refresh"))
+	} else if err := costProbeError("host leaf", host); err != nil {
+		errs = append(errs, err)
+	}
+
 	openai, err := phoenixTraceCostGraphQL(ctx, opts, openaiTrace)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("openai leaf: %w", err))
 	} else if err := costProbeError("openai leaf", openai); err != nil {
 		errs = append(errs, err)
 	}
-	return "", errors.Join(errs...)
+	return nextCustom, nextHost, errors.Join(errs...)
 }
 
 func customNeedsReexport(got phoenixTraceCost) bool {

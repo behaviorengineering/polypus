@@ -214,7 +214,7 @@ Build Switchyard: `go tool task build` (Rust toolchain per `providers/switchyard
 |------|---------|
 | `GET /v1/apis/openai/models` | **Enabled** OpenAI-surface models (`models.allow` when set); excludes SystemOne / JEV ids |
 | `GET /v1/apis/systemone/models` | **Enabled** SystemOne models (`models.systemone_allow`, default `typesafe/jev`) |
-| `GET /v1/models` | Legacy alias of `GET /v1/apis/openai/models` (`Link: </v1/apis/openai/models>; rel="canonical"`) |
+| `GET /v1/models` | Legacy alias of `GET /v1/apis/openai/models` (`Link: </v1/apis/openai/models>; rel="canonical"`). Additive `pricing` (`prompt`, `completion`, optional `cache_read` / `cache_write`, `unit: usd_per_million_tokens`) when the backend list published rates (`cf_local`, `openrouter`, `deepinfra`). |
 | `GET /v1/apis/openai/models?view=inventory` | Full synced upstream catalog for the OpenAI surface |
 | `GET /v1/apis/systemone/models?view=inventory` | Inventory view for SystemOne-classified models |
 | POST inference | 400 `model_not_allowed` if not in allow list |

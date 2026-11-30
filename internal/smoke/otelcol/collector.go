@@ -74,11 +74,12 @@ var (
 const opRunCollector = "otelcol.RunCollector"
 
 // RunCollector exports synthetic traces through otelcol and verifies Phoenix /
-// HyperDX routing, then Phoenix cost on two LLM hops (custom Settings → Models
-// row plus a LiteLLM-priced leaf). Its errors are typed: CodeInvalid for a nil
-// context or an unset endpoint, CodeFailedPrecondition without a deadline,
-// CodeUnavailable when the export fails or routing or cost is still wrong when
-// the budget runs out, and CodeTimeout or CodeCanceled when the context ends.
+// HyperDX routing, then Phoenix cost on LLM hops (custom Settings → Models row,
+// host-synced Cloudflare slug, and a LiteLLM-priced leaf). Its errors are typed:
+// CodeInvalid for a nil context or an unset endpoint, CodeFailedPrecondition
+// without a deadline, CodeUnavailable when the export fails or routing or cost
+// is still wrong when the budget runs out, and CodeTimeout or CodeCanceled when
+// the context ends.
 func RunCollector(ctx context.Context, opts CollectorOptions) error {
 	if ctx == nil {
 		return derrors.New(derrors.CodeInvalid, opRunCollector, "context required")

@@ -4,14 +4,48 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
+	"github.com/behaviorengineering/polypus/internal/gateway"
 )
+
+func TestProvePhoenixCostLive(t *testing.T) {
+	if os.Getenv("POLYPUS_SMOKE_OTEL") != "1" {
+		t.Skip("opt-in: POLYPUS_SMOKE_OTEL=1 with Phoenix and otelcol")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultCollectorSmokeTimeout)
+	defer cancel()
+	if err := provePhoenixCost(ctx, CollectorOptions{
+		OTLPEndpoint:   "http://127.0.0.1:4317",
+		PhoenixBaseURL: "http://127.0.0.1:6006",
+		PollInterval:   DefaultCollectorPollInterval,
+		Logger:         slog.New(slog.NewTextHandler(t.Output(), nil)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHostPriceSmokeListJSON(t *testing.T) {
+	t.Parallel()
+	raw, err := hostPriceSmokeListJSON("@cf/polypus/host-price-smoke-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := gateway.ParseCloudflareSearchModelRate("@cf/polypus/host-price-smoke-test", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.InputUSDPerMillion != hostPriceSmokePromptUSD || got.OutputUSDPerMillion != hostPriceSmokeCompletionUSD {
+		t.Fatalf("got %+v", got)
+	}
+}
 
 func TestCustomNeedsReexport(t *testing.T) {
 	t.Parallel()

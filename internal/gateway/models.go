@@ -29,10 +29,11 @@ const (
 
 // openaiModel is the OpenAI Models API object (list + retrieve).
 type openaiModel struct {
-	ID      string `json:"id"`
-	Object  string `json:"object"`
-	Created int64  `json:"created"`
-	OwnedBy string `json:"owned_by"`
+	ID      string        `json:"id"`
+	Object  string        `json:"object"`
+	Created int64         `json:"created"`
+	OwnedBy string        `json:"owned_by"`
+	Pricing *modelPricing `json:"pricing,omitempty"`
 }
 
 type openaiModelList struct {
@@ -506,7 +507,7 @@ func (h modelsHandler) fetchBackendModelsAtURL(ctx context.Context, inboundAuth 
 	if err != nil {
 		return nil, gatewayErr(err, op, "list").With("backend", b.ID)
 	}
-	out := publicModels(models, b.ID)
+	out := attachHostPricing(b, publicModels(models, b.ID), raw)
 	if syncPrices && len(raw) > 0 {
 		h.cache.putListJSON(b.ID, raw)
 		h.syncHostPrices(ctx, b, raw)

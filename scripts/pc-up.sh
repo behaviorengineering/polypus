@@ -283,12 +283,39 @@ fi
 if [[ " ${NAMESPACES[*]} " == *" otelcol "* ]]; then
   echo "OTLP ingest: gRPC 127.0.0.1:${OTELCOL_OTLP_GRPC_PORT}  HTTP 127.0.0.1:${OTELCOL_OTLP_HTTP_PORT}"
 fi
-echo "process-compose TUI (this project only); 0 quit."
+# TUI has no control API (--no-server). Detached -D must keep the unix-socket
+# API so the ready check and serve-down can connect. Do not bind TCP 8080:
+# that port is HyperDX. Strip a forwarded --no-server so -D cannot disable
+# the socket. PC_NO_SERVER would also disable it.
+DETACHED=0
+PC_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    -D|--detached)
+      DETACHED=1
+      PC_ARGS+=("$arg")
+      ;;
+    --no-server)
+      ;;
+    *)
+      PC_ARGS+=("$arg")
+      ;;
+  esac
+done
 
-exec process-compose up \
-  --config "$POLYPUS_DIR/process-compose.yaml" \
-  --shortcuts "$POLYPUS_DIR/process-compose-shortcuts.yaml" \
-  --no-server \
-  -U -u "$SOCK" \
-  "${NS_FLAGS[@]}" \
-  "$@"
+UP=(
+  process-compose up
+  --config "$POLYPUS_DIR/process-compose.yaml"
+  --shortcuts "$POLYPUS_DIR/process-compose-shortcuts.yaml"
+)
+if [[ "$DETACHED" -eq 1 ]]; then
+  unset PC_NO_SERVER || true
+  echo "process-compose detached (this project only); go tool task serve-down to stop."
+else
+  UP+=(--no-server)
+  echo "process-compose TUI (this project only); 0 quit."
+fi
+UP+=(-U -u "$SOCK")
+UP+=("${NS_FLAGS[@]}")
+UP+=("${PC_ARGS[@]}")
+exec "${UP[@]}"
