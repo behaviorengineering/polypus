@@ -103,6 +103,8 @@ services:
     restart: unless-stopped
     environment:
       PHOENIX_WORKING_DIR: /data
+      # Phoenix 21+ Docker binds :: so auth defaults on; the tailnet is the ACL, same as HyperDX.
+      PHOENIX_ENABLE_AUTH: "false"
       PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: ${PHOENIX_DEFAULT_RETENTION_POLICY_DAYS:-1}
     volumes:
       - phoenix_data:/data
