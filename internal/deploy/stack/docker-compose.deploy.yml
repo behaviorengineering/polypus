@@ -5,7 +5,7 @@
 # Profiles: routers runs Switchyard; observability runs the OTLP collector, Phoenix and HyperDX.
 # polypus deploy picks them from the gateway YAML and the environment's observability switch.
 # No host ports: everything is reached over the tailnet through the tailscale service
-# (443 to the gateway; 4317, 4318, 6006 and 8080 to the observability services).
+# (443 HTTPS to the gateway; 6006 and 8080 HTTPS to Phoenix and HyperDX; 4317 and 4318 TCP to OTLP).
 # Gateway and Switchyard run as uid and gid 10001; volume-owner hands their named volumes to
 # that user before either starts, so volumes an older root image created stay writable.
 # Run it through polypus deploy run, which sets POLYPUS_HOST_CONFIG, POLYPUS_TS_HOSTNAME,

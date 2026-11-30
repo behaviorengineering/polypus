@@ -242,8 +242,8 @@ func landingOpsLinks(r *http.Request) []landingLink {
 }
 
 func landingHostPortURL(r *http.Request, port string) string {
-	// Phoenix and HyperDX listen plaintext HTTP on these ports (Tailscale TCP forward).
-	return "http://" + httpreq.Hostname(r) + ":" + port
+	// Homelab Tailscale Serve terminates HTTPS on these UI ports; local make serve is HTTP.
+	return httpreq.Scheme(r) + "://" + httpreq.Hostname(r) + ":" + port
 }
 
 func landingOTLPEndpointURL(r *http.Request, port string) string {

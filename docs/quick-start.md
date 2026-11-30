@@ -50,7 +50,7 @@ You pick a short name for your setup, such as `laptop`, and Polypus joins your t
 | Base URL | `https://polypus-<name>.<tailnet>/v1`, where `<tailnet>` is your tailnet name, such as `tail1234.ts.net` |
 | API key | Any text, such as `polypus`. Only your own devices can reach the gateway, so it needs no key of its own. |
 | Chat model | `router/turno`, a chat route that goes to Claude Sonnet |
-| Traces | Phoenix at `http://polypus-<name>.<tailnet>:6006` and HyperDX at `http://polypus-<name>.<tailnet>:8080` |
+| Traces | Phoenix at `https://polypus-<name>.<tailnet>:6006` and HyperDX at `https://polypus-<name>.<tailnet>:8080` |
 
 When someone else's device is on your tailnet, ask the agent to lock the gateway with a client key, as [the setup guide](setup.md#lock-the-gateway-if-others-share-your-tailnet) describes.
 
