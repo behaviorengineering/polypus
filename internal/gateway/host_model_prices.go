@@ -13,18 +13,23 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/behaviorengineering/polypus/internal/config"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
+	"github.com/behaviorengineering/polypus/internal/outbound"
 )
 
 // ErrHostRateMiss means the list payload has no usable token rate for that model.
 var ErrHostRateMiss = errors.New("host model rate missing")
 
-// HostModelRate is USD per million tokens.
+// HostModelRate is USD per million tokens. Cache pointers are nil when the
+// vendor list omitted that rate; a non-nil zero is a published free rate.
 type HostModelRate struct {
-	InputUSDPerMillion  float64
-	OutputUSDPerMillion float64
+	InputUSDPerMillion      float64
+	OutputUSDPerMillion     float64
+	CacheReadUSDPerMillion  *float64
+	CacheWriteUSDPerMillion *float64
 }
 
 const (
@@ -33,8 +38,16 @@ const (
 	hostPriceBackendDeepInfra  = "deepinfra"
 	phoenixTokenTypeInput      = "input"
 	phoenixTokenTypeOutput     = "output"
+	phoenixTokenTypeCacheRead  = "cache_read"
+	phoenixTokenTypeCacheWrite = "cache_write"
 	phoenixTokenKindPrompt     = "PROMPT"
 	phoenixTokenKindCompletion = "COMPLETION"
+	phoenixModelKindBuiltIn    = "BUILT_IN"
+	// phoenixHostPriceSyncTimeout bounds GraphQL list/upsert after the models
+	// pass deadline is gone. Phoenix lists custom rows first, then hundreds of
+	// LiteLLM built-ins; paging that tail under leftover warmup budget aborted
+	// the upsert and left cache_read / cache_write off existing custom rows.
+	phoenixHostPriceSyncTimeout = 30 * time.Second
 )
 
 var hostPriceSyncBackends = map[string]struct{}{
@@ -83,13 +96,16 @@ func allowedDownstreamModels(b config.BackendDef) []string {
 }
 
 // ParseOpenRouterModelRate reads pricing.prompt and pricing.completion (USD per token) for modelID.
+// pricing.input_cache_read and pricing.input_cache_write are optional; empty keys stay unset.
 func ParseOpenRouterModelRate(modelID string, listJSON []byte) (HostModelRate, error) {
 	var list struct {
 		Data []struct {
 			ID      string `json:"id"`
 			Pricing struct {
-				Prompt     string `json:"prompt"`
-				Completion string `json:"completion"`
+				Prompt          string `json:"prompt"`
+				Completion      string `json:"completion"`
+				InputCacheRead  string `json:"input_cache_read"`
+				InputCacheWrite string `json:"input_cache_write"`
 			} `json:"pricing"`
 		} `json:"data"`
 	}
@@ -108,7 +124,20 @@ func ParseOpenRouterModelRate(modelID string, listJSON []byte) (HostModelRate, e
 		if err != nil {
 			return HostModelRate{}, err
 		}
-		return HostModelRate{InputUSDPerMillion: in, OutputUSDPerMillion: out}, nil
+		cacheRead, err := usdPerTokenToPerMillionOptional(m.Pricing.InputCacheRead)
+		if err != nil {
+			return HostModelRate{}, err
+		}
+		cacheWrite, err := usdPerTokenToPerMillionOptional(m.Pricing.InputCacheWrite)
+		if err != nil {
+			return HostModelRate{}, err
+		}
+		return HostModelRate{
+			InputUSDPerMillion:      in,
+			OutputUSDPerMillion:     out,
+			CacheReadUSDPerMillion:  cacheRead,
+			CacheWriteUSDPerMillion: cacheWrite,
+		}, nil
 	}
 	return HostModelRate{}, ErrHostRateMiss
 }
@@ -238,6 +267,61 @@ func usdPerTokenToPerMillion(raw string) (float64, error) {
 	return f * 1_000_000, nil
 }
 
+const modelPricingUnit = "usd_per_million_tokens"
+
+// modelPricing is USD per million tokens on GET /v1/models. Cache keys are
+// omitted when the vendor list did not publish them.
+type modelPricing struct {
+	Prompt     float64  `json:"prompt"`
+	Completion float64  `json:"completion"`
+	CacheRead  *float64 `json:"cache_read,omitempty"`
+	CacheWrite *float64 `json:"cache_write,omitempty"`
+	Unit       string   `json:"unit"`
+}
+
+func attachHostPricing(b config.BackendDef, models []openaiModel, listJSON []byte) []openaiModel {
+	if len(models) == 0 || len(listJSON) == 0 {
+		return models
+	}
+	kind := hostPriceKindFor(b)
+	if kind == "" {
+		return models
+	}
+	for i := range models {
+		down := config.NormalizeDownstream(b.ID, models[i].ID)
+		if down == "" {
+			continue
+		}
+		rate, err := parseHostModelRate(kind, down, listJSON)
+		if err != nil {
+			continue
+		}
+		models[i].Pricing = pricingFromHostRate(rate)
+	}
+	return models
+}
+
+func pricingFromHostRate(rate HostModelRate) *modelPricing {
+	return &modelPricing{
+		Prompt:     rate.InputUSDPerMillion,
+		Completion: rate.OutputUSDPerMillion,
+		CacheRead:  rate.CacheReadUSDPerMillion,
+		CacheWrite: rate.CacheWriteUSDPerMillion,
+		Unit:       modelPricingUnit,
+	}
+}
+
+func usdPerTokenToPerMillionOptional(raw string) (*float64, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	v, err := usdPerTokenToPerMillion(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
 // hostPriceSyncer writes provider-scoped Phoenix model rows.
 type hostPriceSyncer interface {
 	SyncAllowListed(ctx context.Context, backendID, kind string, allow []string, listJSON []byte) error
@@ -263,11 +347,39 @@ func newPhoenixHostPriceSync(baseURL, apiKey string, log *slog.Logger, httpClien
 	}
 }
 
+const opHostPriceSync = "gateway.hostPriceSync"
+
+// HostPriceSyncConfig is Phoenix GraphQL access for the same Settings → Models
+// upsert inventory warmup uses.
+type HostPriceSyncConfig struct {
+	BaseURL    string
+	APIKey     string
+	Logger     *slog.Logger
+	HTTPClient *http.Client
+}
+
+// SyncAllowListed upserts Phoenix custom rows for allow-listed slugs from a
+// backend models-list JSON body. Empty BaseURL is CodeInvalid.
+func (c HostPriceSyncConfig) SyncAllowListed(ctx context.Context, backendID, kind string, allow []string, listJSON []byte) error {
+	if ctx == nil {
+		return derrors.New(derrors.CodeInvalid, opHostPriceSync, "context required")
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return derrors.New(derrors.CodeFailedPrecondition, opHostPriceSync, "context deadline required")
+	}
+	syncer := newPhoenixHostPriceSync(c.BaseURL, c.APIKey, c.Logger, c.HTTPClient)
+	if syncer == nil {
+		return derrors.New(derrors.CodeInvalid, opHostPriceSync, "phoenix base URL required")
+	}
+	return syncer.SyncAllowListed(ctx, backendID, kind, allow, listJSON)
+}
+
 type phoenixHostPriceSync struct {
-	baseURL string
-	apiKey  string
-	log     *slog.Logger
-	client  *http.Client
+	baseURL  string
+	apiKey   string
+	log      *slog.Logger
+	client   *http.Client
+	policies *outbound.Policies
 }
 
 type phoenixTokenPriceInput struct {
@@ -314,6 +426,7 @@ query PhoenixGenerativeModels($after: String) {
         name
         provider
         namePattern
+        kind
         tokenPrices { tokenType kind costPerMillionTokens }
       }
     }
@@ -329,6 +442,7 @@ func (s *phoenixHostPriceSync) SyncAllowListed(ctx context.Context, backendID, k
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, down := range allow {
 		rate, err := parseHostModelRate(kind, down, listJSON)
 		if errors.Is(err, ErrHostRateMiss) {
@@ -336,8 +450,10 @@ func (s *phoenixHostPriceSync) SyncAllowListed(ctx context.Context, backendID, k
 			continue
 		}
 		if err != nil {
-			return derrors.Wrap(err, derrors.CodeInvalid, "gateway.hostPriceSync", "parse rate").
-				With("backend", backendID).With("model", down)
+			s.log.Warn("polypus: host price parse failed", "backend", backendID, "model", down, "err", err)
+			errs = append(errs, derrors.Wrap(err, derrors.CodeInvalid, opHostPriceSync, "parse rate").
+				With("backend", backendID).With("model", down))
+			continue
 		}
 		pattern := "^" + regexp.QuoteMeta(down) + "$"
 		name := prefixModelID(backendID, down)
@@ -349,37 +465,66 @@ func (s *phoenixHostPriceSync) SyncAllowListed(ctx context.Context, backendID, k
 			if err := s.updateModel(ctx, phoenixUpdateModelInput{
 				ID: row.id, Name: name, Provider: backendID, NamePattern: pattern, Costs: costs,
 			}); err != nil {
-				return err
+				s.log.Warn("polypus: phoenix host price update failed", "backend", backendID, "model", down, "err", err)
+				errs = append(errs, err)
 			}
 			continue
 		}
 		if err := s.createModel(ctx, phoenixCreateModelInput{
 			Name: name, Provider: backendID, NamePattern: pattern, Costs: costs,
 		}); err != nil {
-			return err
+			s.log.Warn("polypus: phoenix host price create failed", "backend", backendID, "model", down, "err", err)
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func phoenixCostsFromRate(rate HostModelRate) []phoenixTokenPriceInput {
-	return []phoenixTokenPriceInput{
+	costs := []phoenixTokenPriceInput{
 		{TokenType: phoenixTokenTypeInput, Kind: phoenixTokenKindPrompt, CostPerMillionTokens: rate.InputUSDPerMillion},
 		{TokenType: phoenixTokenTypeOutput, Kind: phoenixTokenKindCompletion, CostPerMillionTokens: rate.OutputUSDPerMillion},
 	}
+	if rate.CacheReadUSDPerMillion != nil {
+		costs = append(costs, phoenixTokenPriceInput{
+			TokenType: phoenixTokenTypeCacheRead, Kind: phoenixTokenKindPrompt,
+			CostPerMillionTokens: *rate.CacheReadUSDPerMillion,
+		})
+	}
+	if rate.CacheWriteUSDPerMillion != nil {
+		costs = append(costs, phoenixTokenPriceInput{
+			TokenType: phoenixTokenTypeCacheWrite, Kind: phoenixTokenKindPrompt,
+			CostPerMillionTokens: *rate.CacheWriteUSDPerMillion,
+		})
+	}
+	return costs
 }
 
 type generativeModelRow struct {
-	id            string
-	provider      string
-	namePattern   string
-	inputUSDPerM  float64
-	outputUSDPerM float64
+	id                string
+	provider          string
+	namePattern       string
+	inputUSDPerM      float64
+	outputUSDPerM     float64
+	cacheReadUSDPerM  *float64
+	cacheWriteUSDPerM *float64
 }
 
 func ratesEqual(row generativeModelRow, rate HostModelRate) bool {
 	return floatEqual(row.inputUSDPerM, rate.InputUSDPerMillion) &&
-		floatEqual(row.outputUSDPerM, rate.OutputUSDPerMillion)
+		floatEqual(row.outputUSDPerM, rate.OutputUSDPerMillion) &&
+		optionalRateEqual(row.cacheReadUSDPerM, rate.CacheReadUSDPerMillion) &&
+		optionalRateEqual(row.cacheWriteUSDPerM, rate.CacheWriteUSDPerMillion)
+}
+
+func optionalRateEqual(a, b *float64) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return floatEqual(*a, *b)
 }
 
 func floatEqual(a, b float64) bool {
@@ -416,6 +561,7 @@ func (s *phoenixHostPriceSync) listGenerativeModels(ctx context.Context) ([]gene
 							ID          string `json:"id"`
 							Provider    string `json:"provider"`
 							NamePattern string `json:"namePattern"`
+							Kind        string `json:"kind"`
 							TokenPrices []struct {
 								TokenType            string  `json:"tokenType"`
 								Kind                 string  `json:"kind"`
@@ -435,7 +581,12 @@ func (s *phoenixHostPriceSync) listGenerativeModels(ctx context.Context) ([]gene
 		if len(parsed.Errors) > 0 {
 			return nil, fmt.Errorf("phoenix graphql: %s", parsed.Errors[0].Message)
 		}
+		sawBuiltIn := false
 		for _, edge := range parsed.Data.GenerativeModels.Edges {
+			if strings.EqualFold(edge.Node.Kind, phoenixModelKindBuiltIn) {
+				sawBuiltIn = true
+				continue
+			}
 			row := generativeModelRow{
 				id:          edge.Node.ID,
 				provider:    edge.Node.Provider,
@@ -447,11 +598,17 @@ func (s *phoenixHostPriceSync) listGenerativeModels(ctx context.Context) ([]gene
 					row.inputUSDPerM = p.CostPerMillionTokens
 				case p.TokenType == phoenixTokenTypeOutput && p.Kind == phoenixTokenKindCompletion:
 					row.outputUSDPerM = p.CostPerMillionTokens
+				case p.TokenType == phoenixTokenTypeCacheRead && p.Kind == phoenixTokenKindPrompt:
+					v := p.CostPerMillionTokens
+					row.cacheReadUSDPerM = &v
+				case p.TokenType == phoenixTokenTypeCacheWrite && p.Kind == phoenixTokenKindPrompt:
+					v := p.CostPerMillionTokens
+					row.cacheWriteUSDPerM = &v
 				}
 			}
 			out = append(out, row)
 		}
-		if !parsed.Data.GenerativeModels.PageInfo.HasNextPage {
+		if sawBuiltIn || !parsed.Data.GenerativeModels.PageInfo.HasNextPage {
 			break
 		}
 		after = parsed.Data.GenerativeModels.PageInfo.EndCursor
@@ -493,7 +650,7 @@ func (s *phoenixHostPriceSync) graphQL(ctx context.Context, query string, variab
 	if s.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+s.apiKey)
 	}
-	resp, err := s.client.Do(req) //nolint:gosec // G704: same operator-configured Phoenix endpoint
+	resp, err := s.doGraphQL(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +662,35 @@ func (s *phoenixHostPriceSync) graphQL(ctx context.Context, query string, variab
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("phoenix graphql: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	if err := phoenixGraphQLBodyError(body); err != nil {
+		return nil, err
+	}
 	return body, nil
+}
+
+// doGraphQL sends one GraphQL POST through outbound retry (Phoenix can still be
+// coming up when models warmup runs). No circuit breaker: a local sidecar boot
+// lag must not open a 30s breaker that skips the rest of the allow list.
+func (s *phoenixHostPriceSync) doGraphQL(ctx context.Context, req *http.Request) (*http.Response, error) {
+	if s.policies != nil {
+		return s.policies.Do(ctx, outbound.DepPhoenix, s.client, req)
+	}
+	return outbound.Do(ctx, outbound.DepPhoenix, s.client, req)
+}
+
+func phoenixGraphQLBodyError(body []byte) error {
+	var parsed struct {
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil
+	}
+	if len(parsed.Errors) == 0 || strings.TrimSpace(parsed.Errors[0].Message) == "" {
+		return nil
+	}
+	return fmt.Errorf("phoenix graphql: %s", parsed.Errors[0].Message)
 }
 
 func (h modelsHandler) syncHostPricesOne(ctx context.Context, b config.BackendDef, down string, listJSON []byte) {
@@ -516,7 +701,9 @@ func (h modelsHandler) syncHostPricesOne(ctx context.Context, b config.BackendDe
 	if kind == "" {
 		return
 	}
-	if err := h.priceSync.SyncAllowListed(ctx, b.ID, kind, []string{down}, listJSON); err != nil {
+	syncCtx, cancel := hostPriceSyncContext(ctx)
+	defer cancel()
+	if err := h.priceSync.SyncAllowListed(syncCtx, b.ID, kind, []string{down}, listJSON); err != nil {
 		h.log.Warn("polypus: phoenix host price sync failed", "backend", b.ID, "model", down, "err", err)
 	}
 }
@@ -533,7 +720,21 @@ func (h modelsHandler) syncHostPrices(ctx context.Context, b config.BackendDef, 
 	if len(allow) == 0 {
 		return
 	}
-	if err := h.priceSync.SyncAllowListed(ctx, b.ID, kind, allow, listJSON); err != nil {
+	syncCtx, cancel := hostPriceSyncContext(ctx)
+	defer cancel()
+	if err := h.priceSync.SyncAllowListed(syncCtx, b.ID, kind, allow, listJSON); err != nil {
 		h.log.Warn("polypus: phoenix host price sync failed", "backend", b.ID, "err", err)
 	}
+}
+
+// hostPriceSyncContext is a 30s GraphQL budget that survives the models-pass
+// deadline. A canceled parent (serve shutdown) still fails closed.
+func hostPriceSyncContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), phoenixHostPriceSyncTimeout)
 }

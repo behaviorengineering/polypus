@@ -8,7 +8,7 @@ Load when editing `internal/gateway`, `internal/clients`, Batch retrieve/create,
 
 ## Core constraints
 
-**CONSTRAINT:** Public HTTP paths and JSON MUST match OpenAI client expectations for the surfaces Polypus implements (`/v1/chat/completions`, `/v1/files`, `/v1/batches`, Batch status strings we document).
+**CONSTRAINT:** Public HTTP paths and JSON MUST match OpenAI client expectations for the surfaces Polypus implements (`/v1/chat/completions`, `/v1/files`, `/v1/batches`, Batch status strings we document). `GET /v1/models` (and `/v1/apis/openai/models`) MAY add `pricing` (`prompt`, `completion`, optional `cache_read` / `cache_write`, `unit: usd_per_million_tokens`) when the backend published rates. That object is Polypus-owned USD-per-million, not an upstream catalog dump. OpenAI clients ignore unknown fields.
 
 - Enforcement: Review handler `writeJSON` payloads and OpenAI docs for the endpoint.
 - Violation: STOP, add or fix an adapter; MUST NOT expose upstream shapes on the wire.

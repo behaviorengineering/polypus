@@ -50,6 +50,7 @@ const (
 	DepGemini       = "gemini"
 	DepAnthropic    = "anthropic"
 	DepOpenRouter   = "openrouter"
+	DepPhoenix      = "phoenix"
 	DepSmoke        = "smoke"
 	DepGateway      = "gateway"
 	DepGitHub       = "github"

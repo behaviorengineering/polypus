@@ -25,6 +25,52 @@ func TestSharedFilesMatchRepoRoot(t *testing.T) {
 	}
 }
 
+func TestOtelcolHyperDXExporterUsesOTLPHTTP4318(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "otelcol.config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Exporters map[string]struct {
+			Endpoint string `yaml:"endpoint"`
+		} `yaml:"exporters"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := doc.Exporters["otlp_http/hyperdx"].Endpoint
+	if got != "http://hyperdx:4318" {
+		t.Fatalf("otlp_http/hyperdx endpoint %q, want http://hyperdx:4318 (ClickStack OTLP HTTP; 4320 is OpAMP)", got)
+	}
+}
+
+func TestDockerComposeHyperDXHealthcheckOTLP4318(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "docker-compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]struct {
+			Healthcheck struct {
+				Test []string `yaml:"test"`
+			} `yaml:"healthcheck"`
+			DependsOn map[string]struct {
+				Condition string `yaml:"condition"`
+			} `yaml:"depends_on"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(doc.Services["hyperdx"].Healthcheck.Test, " ")
+	if !strings.Contains(got, "127.0.0.1/4318") {
+		t.Fatalf("hyperdx healthcheck %q, want a probe of 127.0.0.1/4318", got)
+	}
+	if cond := doc.Services["otelcol"].DependsOn["hyperdx"].Condition; cond != "service_healthy" {
+		t.Fatalf("otelcol depends_on hyperdx condition %q, want service_healthy", cond)
+	}
+}
+
 func TestWrite(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "polypus-work")
 	compose, err := Write(dir)

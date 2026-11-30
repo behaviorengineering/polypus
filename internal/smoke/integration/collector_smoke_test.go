@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,9 @@ func TestSmokeOtelFanout(t *testing.T) {
 
 	if err := dockerComposeUp(ctx, root); err != nil {
 		t.Fatalf("obs stack: %v", err)
+	}
+	if err := waitHyperDXOTLP(ctx); err != nil {
+		t.Fatalf("hyperdx otlp: %v", err)
 	}
 	if err := waitOtelcolReady(ctx); err != nil {
 		t.Fatalf("otelcol: %v", err)
@@ -81,6 +85,37 @@ func waitOtelcolReady(ctx context.Context) error {
 		}
 	}
 	return context.DeadlineExceeded
+}
+
+const hyperdxContainer = "polypus-hyperdx"
+
+// waitHyperDXOTLP fails closed when ClickStack's bundled collector is not
+// listening on 4318 (schema seed failure leaves OpAMP on 4320 only).
+func waitHyperDXOTLP(ctx context.Context) error {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(60 * time.Second)
+	}
+	var last string
+	for time.Now().Before(deadline) {
+		//nolint:gosec // G204: container name is this stack's compose name.
+		cmd := exec.CommandContext(ctx, "docker", "exec", hyperdxContainer,
+			"bash", "-c", "echo >/dev/tcp/127.0.0.1/4318")
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			return nil
+		}
+		last = strings.TrimSpace(string(out))
+		if last == "" {
+			last = err.Error()
+		}
+		if err := sleepContext(ctx, 2*time.Second); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf(
+		"ClickStack OTLP HTTP :4318 is not listening on %s (%s); 4320 is OpAMP, not traces; check docker exec %s cat /var/log/otel-collector.log",
+		hyperdxContainer, last, hyperdxContainer)
 }
 
 func sleepContext(ctx context.Context, d time.Duration) error {

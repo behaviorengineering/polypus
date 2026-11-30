@@ -27,6 +27,7 @@ exporters:
     tls:
       insecure: true
   otlp_http/hyperdx:
+    # ClickStack local OTLP HTTP. 4320 is OpAMP, not traces.
     endpoint: http://hyperdx:4318
 
 extensions:

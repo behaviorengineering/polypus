@@ -69,11 +69,21 @@ func TestPriceSyncOnDeepInfraFetch(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := h.fetchBackendModelsAtURL(ctx, "", b, srv.URL+"/v1/models", true); err != nil {
+	models, err := h.fetchBackendModelsAtURL(ctx, "", b, srv.URL+"/v1/models", true)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rec.calls) != 1 || rec.calls[0] != "deepinfra:google/gemma-4-26B-A4B-it" {
 		t.Fatalf("calls=%v", rec.calls)
+	}
+	if len(models) != 1 || models[0].Pricing == nil {
+		t.Fatalf("pricing %+v", models)
+	}
+	if models[0].Pricing.Prompt != 0.07 || models[0].Pricing.Completion != 0.34 {
+		t.Fatalf("prompt/completion %+v", models[0].Pricing)
+	}
+	if models[0].Pricing.CacheRead != nil || models[0].Pricing.CacheWrite != nil {
+		t.Fatalf("cache %+v, want omitted", models[0].Pricing)
 	}
 }
 
