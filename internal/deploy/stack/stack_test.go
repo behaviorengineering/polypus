@@ -121,6 +121,26 @@ func TestGatewayLoadsKeysFromEnvFile(t *testing.T) {
 	}
 }
 
+// TestPhoenixAuthDisabled fails when deploy Phoenix drops PHOENIX_ENABLE_AUTH=false.
+// Phoenix 21+ Docker binds ::, so auth turns on unless the compose file turns it off.
+func TestPhoenixAuthDisabled(t *testing.T) {
+	var doc struct {
+		Services map[string]struct {
+			Environment map[string]string `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(composeFile, &doc); err != nil {
+		t.Fatal(err)
+	}
+	phoenix, ok := doc.Services["phoenix"]
+	if !ok {
+		t.Fatal("compose file has no phoenix service")
+	}
+	if got := phoenix.Environment["PHOENIX_ENABLE_AUTH"]; got != "false" {
+		t.Fatalf("phoenix PHOENIX_ENABLE_AUTH=%q, want false", got)
+	}
+}
+
 // TestStackFileModes checks the collector configs the containers read are 0644 and
 // every other stack file 0600, also when an earlier deploy left them 0600.
 func TestStackFileModes(t *testing.T) {
