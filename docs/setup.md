@@ -138,6 +138,7 @@ The gateway and Switchyard images run as a non-root user, uid and gid 10001. An 
 | The health check times out on the first deploy | Run `polypus deploy run` again; see step 5. |
 | The health check times out later | Check that Tailscale is connected on this computer, then look at the containers with `docker compose -p polypus-<identifier> ps` and `docker compose -p polypus-<identifier> logs gateway`. |
 | You want to re-test a running gateway | `polypus deploy smoke` sends the same chat checks without deploying. |
+| HyperDX has no traces, Phoenix still does; `polypus deploy smoke-collector` names missing `__hdx_materialized_*` columns | A ClickStack image bump left an old ClickHouse volume. Run `polypus deploy run --dry-run --recreate-hyperdx-clickhouse`, then `polypus deploy run --recreate-hyperdx-clickhouse`. That discards HyperDX traces only; Phoenix, Tailscale and gateway state stay. Do not run `docker compose down -v`. |
 
 ## Later, a server of your own
 

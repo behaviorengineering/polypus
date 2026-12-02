@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/behaviorengineering/polypus/internal/deploy/execx"
+	derrors "github.com/behaviorengineering/polypus/internal/errors"
 )
 
 func TestArgsProject(t *testing.T) {
@@ -83,5 +84,56 @@ func TestPullManifestMissingReadsStderr(t *testing.T) {
 	}
 	if pullManifestMissing(runErr(t, "exit 1")) {
 		t.Fatal("no stderr, no match")
+	}
+}
+
+func TestProjectVolume(t *testing.T) {
+	if got, want := ProjectVolume("polypus-work", "hyperdx_ch_data"), "polypus-work_hyperdx_ch_data"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestRemoveNamedVolumeIgnoresMissing(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c := Client{
+		Run: func(_ context.Context, name string, args, _ []string) error {
+			if name != "docker" || !slices.Equal(args, []string{"volume", "rm", "polypus-work_hyperdx_ch_data"}) {
+				t.Fatalf("docker %s %v", name, args)
+			}
+			return &execx.RunError{
+				Name:   "docker",
+				Stderr: "Error: No such volume: polypus-work_hyperdx_ch_data",
+				Err:    errors.New("exit status 1"),
+			}
+		},
+	}
+	if err := c.RemoveNamedVolume(ctx, "polypus-work_hyperdx_ch_data"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRemoveNamedVolumeRejectsOtherErrors(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	want := &execx.RunError{Name: "docker", Stderr: "Error: volume is in use", Err: errors.New("exit status 1")}
+	c := Client{
+		Run: func(context.Context, string, []string, []string) error { return want },
+	}
+	err := c.RemoveNamedVolume(ctx, "polypus-work_hyperdx_ch_data")
+	if !errors.Is(err, want) {
+		t.Fatalf("err = %v, want the in-use error", err)
+	}
+}
+
+func TestRemoveNamedVolumeEmptyName(t *testing.T) {
+	c := Client{
+		Run: func(context.Context, string, []string, []string) error {
+			t.Fatal("must not run docker")
+			return nil
+		},
+	}
+	if err := c.RemoveNamedVolume(context.Background(), "  "); derrors.CodeOf(err) != derrors.CodeInvalid {
+		t.Fatalf("err = %v, want CodeInvalid", err)
 	}
 }

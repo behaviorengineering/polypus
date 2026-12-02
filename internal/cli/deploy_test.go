@@ -180,6 +180,28 @@ func TestDeployRunPinsFollowObservability(t *testing.T) {
 	}
 }
 
+func TestDeployRunDryRunRecreateHyperDXClickHouse(t *testing.T) {
+	_, config, pins := deployFixture(t)
+	code, out, errOut := captureRun([]string{"deploy", "run", "--dry-run", "--recreate-hyperdx-clickhouse", "--config", config, "--images", pins})
+	if code != 0 {
+		t.Fatalf("exit %d want 0\nstdout=%s\nstderr=%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "will recreate HyperDX ClickHouse volume") {
+		t.Fatalf("stdout missing recreate plan:\n%s", out)
+	}
+	writeFiles(t, filepath.Dir(config), map[string]string{
+		"config.yaml": "identifier: work\ntailnet: corp.ts.net\nobservability: false\n",
+	})
+	minimal := filepath.Join(filepath.Dir(config), "minimal.env")
+	writeFiles(t, filepath.Dir(config), map[string]string{
+		"minimal.env": "POLYPUS_IMAGE=ghcr.io/behaviorengineering/polypus:0.3.0\nTAILSCALE_IMAGE=tailscale/tailscale:v1.102.4\n",
+	})
+	code, out, errOut = captureRun([]string{"deploy", "run", "--dry-run", "--recreate-hyperdx-clickhouse", "--config", config, "--images", minimal})
+	if code == 0 || !strings.Contains(errOut, "observability on") {
+		t.Fatalf("observability off must refuse the flag: exit %d\nstdout=%s\nstderr=%s", code, out, errOut)
+	}
+}
+
 func TestDeployRunHealthURLOverrideSkipsTailnet(t *testing.T) {
 	_, config, pins := deployFixture(t)
 	code, out, errOut := captureRun([]string{"deploy", "run", "--dry-run", "--config", config, "--images", pins, "--health-url", "http://127.0.0.1:1320/"})
@@ -320,17 +342,18 @@ func TestDeployFlagWinsOverEnvWord(t *testing.T) {
 func TestDeployRunFlagsApply(t *testing.T) {
 	opts := deploy.Options{HealthURL: "https://polypus-work.corp.ts.net", Tailnet: "corp.ts.net"}
 	deployRunFlags{
-		dryRun: true, skipPull: true, skipSmoke: true, skipOverlayPrune: true,
+		dryRun: true, skipPull: true, skipSmoke: true, skipOverlayPrune: true, recreateHyperDXClickHouse: true,
 		healthURL: "http://gw:1320/", smokeChatModel: "m",
 		healthTimeout: time.Minute, smokeTimeout: 2 * time.Minute,
 	}.apply(&opts)
 	want := deploy.Options{
-		DryRun: true, SkipPull: true, SkipSmoke: true, SkipOverlayPrune: true,
+		DryRun: true, SkipPull: true, SkipSmoke: true, SkipOverlayPrune: true, RecreateHyperDXClickHouse: true,
 		HealthURL: "http://gw:1320", SmokeChatModel: "m",
 		HealthTimeout: time.Minute, SmokeTimeout: 2 * time.Minute,
 	}
 	if opts.DryRun != want.DryRun || opts.SkipPull != want.SkipPull || opts.SkipSmoke != want.SkipSmoke ||
-		opts.SkipOverlayPrune != want.SkipOverlayPrune || opts.HealthURL != want.HealthURL || opts.Tailnet != "" ||
+		opts.SkipOverlayPrune != want.SkipOverlayPrune || opts.RecreateHyperDXClickHouse != want.RecreateHyperDXClickHouse ||
+		opts.HealthURL != want.HealthURL || opts.Tailnet != "" ||
 		opts.SmokeChatModel != want.SmokeChatModel || opts.HealthTimeout != want.HealthTimeout || opts.SmokeTimeout != want.SmokeTimeout {
 		t.Fatalf("applied %+v", opts)
 	}

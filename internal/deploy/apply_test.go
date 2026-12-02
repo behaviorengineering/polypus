@@ -37,7 +37,10 @@ func (d *fakeDocker) record(args []string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	sub := ""
-	if len(args) > composeArgsPrefix-1 {
+	switch {
+	case len(args) > 0 && args[0] == "volume":
+		sub = strings.Join(args, " ")
+	case len(args) > composeArgsPrefix-1:
 		sub = strings.Join(args[composeArgsPrefix-1:], " ")
 	}
 	d.calls = append(d.calls, sub)
@@ -100,7 +103,13 @@ func newApplyFixture(t *testing.T, gatewayURL string) applyFixture {
 	pins := filepath.Join(env, "images.env")
 	files := map[string]string{
 		gateway: "backends:\n  openrouter:\n    base_url: https://openrouter.ai/api/v1\n    auth:\n      bearer_env: OPENROUTER_API_KEY\n    capabilities: [chat]\n    models:\n      allow: [openai/gpt-oss-20b]\n",
-		pins:    "POLYPUS_IMAGE=ghcr.io/behaviorengineering/polypus:0.3.0\nTAILSCALE_IMAGE=tailscale/tailscale:v1.102.4\n",
+		pins: strings.Join([]string{
+			"POLYPUS_IMAGE=ghcr.io/behaviorengineering/polypus:0.3.0",
+			"TAILSCALE_IMAGE=tailscale/tailscale:v1.102.4",
+			"PHOENIX_IMAGE=arizephoenix/phoenix:version-5.8.0",
+			"HYPERDX_IMAGE=clickhouse/clickstack-local:2.10.0",
+			"OTELCOL_IMAGE=otel/opentelemetry-collector-contrib:0.120.0",
+		}, "\n") + "\n",
 	}
 	for p, body := range files {
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
@@ -251,5 +260,80 @@ func TestDeployRunHintsKeyless(t *testing.T) {
 	}
 	if !strings.Contains(f.out.String(), keylessHint) {
 		t.Fatalf("a gateway with an empty key store must get the hint:\n%s", f.out)
+	}
+}
+
+func (f *applyFixture) enableObservability() {
+	f.opts.Environment.Observability = true
+}
+
+func TestApplyRecreateHyperDXClickHouse(t *testing.T) {
+	f := newApplyFixture(t, gatewayStub(t, http.StatusOK, http.StatusUnauthorized).URL)
+	f.enableObservability()
+	f.opts.RecreateHyperDXClickHouse = true
+	if err := f.run(t); err != nil {
+		t.Fatalf("deploy: %v\n%s", err, f.out)
+	}
+	want := []string{
+		"pull",
+		"rm --stop --force hyperdx otelcol",
+		"volume rm polypus-test_hyperdx_ch_data",
+		"up -d",
+		"rm --stop --force switchyard",
+		"up -d --force-recreate --no-deps gateway otelcol tailscale",
+	}
+	if got := f.docker.subcommands(); !slices.Equal(got, want) {
+		t.Fatalf("docker subcommands\n got %q\nwant %q", got, want)
+	}
+	joined := strings.Join(f.docker.subcommands(), "\n")
+	for _, forbidden := range []string{"down -v", "phoenix_data", "polypus_state", "tailscale_state", "hyperdx_db"} {
+		if strings.Contains(joined, forbidden) {
+			t.Fatalf("recreate must not touch %q:\n%s", forbidden, joined)
+		}
+	}
+	if !strings.Contains(f.out.String(), "recreate HyperDX ClickHouse volume") {
+		t.Fatalf("missing recreate line:\n%s", f.out)
+	}
+}
+
+func TestApplyRecreateHyperDXClickHouseMissingVolume(t *testing.T) {
+	f := newApplyFixture(t, gatewayStub(t, http.StatusOK, http.StatusUnauthorized).URL)
+	f.enableObservability()
+	f.opts.RecreateHyperDXClickHouse = true
+	f.docker.fail["volume rm polypus-test_hyperdx_ch_data"] = &execx.RunError{
+		Name:   "docker",
+		Stderr: "Error: No such volume: polypus-test_hyperdx_ch_data",
+		Err:    errors.New("exit status 1"),
+	}
+	if err := f.run(t); err != nil {
+		t.Fatalf("a missing volume must not fail deploy: %v\n%s", err, f.out)
+	}
+}
+
+func TestApplyRecreateHyperDXClickHouseObservabilityOff(t *testing.T) {
+	f := newApplyFixture(t, gatewayStub(t, http.StatusOK, http.StatusUnauthorized).URL)
+	f.opts.RecreateHyperDXClickHouse = true
+	err := f.run(t)
+	if derrors.CodeOf(err) != derrors.CodeInvalid {
+		t.Fatalf("err = %v, want CodeInvalid", err)
+	}
+	if calls := f.docker.subcommands(); len(calls) != 0 {
+		t.Fatalf("must not run docker when observability is off: %q", calls)
+	}
+}
+
+func TestApplyDryRunRecreateHyperDXClickHouse(t *testing.T) {
+	f := newApplyFixture(t, gatewayStub(t, http.StatusOK, http.StatusUnauthorized).URL)
+	f.enableObservability()
+	f.opts.RecreateHyperDXClickHouse = true
+	f.opts.DryRun = true
+	if err := f.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.docker.subcommands(); len(calls) != 0 {
+		t.Fatalf("dry run must not run docker: %q", calls)
+	}
+	if !strings.Contains(f.out.String(), "will recreate HyperDX ClickHouse volume") {
+		t.Fatalf("dry run must print the recreate plan:\n%s", f.out)
 	}
 }
