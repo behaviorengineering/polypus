@@ -259,10 +259,10 @@ func TestProbeRoutingRequiresPhoenixAndHyperDX(t *testing.T) {
 func TestHyperdxRequireSeededTracesTable(t *testing.T) {
 	const connID = "conn-seed"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/api/connections":
+		switch r.URL.Path {
+		case "/api/connections":
 			_ = json.NewEncoder(w).Encode([]map[string]string{{"_id": connID}})
-		case r.URL.Path == "/api/clickhouse-proxy":
+		case "/api/clickhouse-proxy":
 			_, _ = w.Write([]byte("Timestamp\nTraceId\nSpanName\n"))
 		default:
 			http.NotFound(w, r)
