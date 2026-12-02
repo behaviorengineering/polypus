@@ -38,6 +38,7 @@ type Status string
 const (
 	StatusValidating Status = "validating"
 	StatusInProgress Status = "in_progress"
+	StatusFinalizing Status = "finalizing"
 	StatusCompleted  Status = "completed"
 	StatusFailed     Status = "failed"
 	StatusCancelling Status = "cancelling"
@@ -50,7 +51,7 @@ func (st Status) Terminal() bool {
 	switch st {
 	case StatusCompleted, StatusFailed, StatusCancelled, StatusExpired:
 		return true
-	case StatusValidating, StatusInProgress, StatusCancelling:
+	case StatusValidating, StatusInProgress, StatusFinalizing, StatusCancelling:
 		return false
 	default:
 		return false
@@ -75,12 +76,15 @@ type Meta struct {
 	// Message Batches and OpenRouter batches); Cloudflare uses CFRequestID.
 	UpstreamBatchID string        `json:"upstream_batch_id,omitempty"`
 	RequestCounts   RequestCounts `json:"request_counts"`
-	CreatedAt       int64         `json:"created_at"`
-	InProgressAt    int64         `json:"in_progress_at,omitempty"`
-	CompletedAt     int64         `json:"completed_at,omitempty"`
-	FailedAt        int64         `json:"failed_at,omitempty"`
-	CancelledAt     int64         `json:"cancelled_at,omitempty"`
-	ExpiresAt       int64         `json:"expires_at,omitempty"`
+	// ProviderStatus is the raw provider lifecycle word on the last successful poll
+	// (for ops and traces). Omitted from Public().
+	ProviderStatus string `json:"provider_status,omitempty"`
+	CreatedAt      int64  `json:"created_at"`
+	InProgressAt   int64  `json:"in_progress_at,omitempty"`
+	CompletedAt    int64  `json:"completed_at,omitempty"`
+	FailedAt       int64  `json:"failed_at,omitempty"`
+	CancelledAt    int64  `json:"cancelled_at,omitempty"`
+	ExpiresAt      int64  `json:"expires_at,omitempty"`
 }
 
 // PublicBatch is the OpenAI Batch object returned on the HTTP API.

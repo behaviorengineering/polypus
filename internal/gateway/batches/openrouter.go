@@ -8,9 +8,15 @@ import (
 	"github.com/behaviorengineering/polypus/internal/batch"
 	"github.com/behaviorengineering/polypus/internal/clients/openrouter"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 const opOpenRouter = "batches.openrouter"
+
+// The latest published github.com/maximhq/bifrost/core through v1.17.1 still returns
+// NewUnsupportedOperationError from OpenRouter BatchRetrieve. This module stays on the
+// current pin; this thin client copies GetBatch into Bifrost retrieve fields until a
+// published tag implements batch. See ai-copilots/skills/polypus-batch/SKILL.md.
 
 type openRouterSubmitter struct {
 	client func() (*openrouter.Client, error)
@@ -88,21 +94,19 @@ func (s openRouterSubmitter) Poll(ctx context.Context, meta batch.Meta) (Poll, e
 	if err != nil {
 		return Poll{}, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), opOpenRouter, "poll").With("batch_id", meta.ID)
 	}
-	switch b.Status {
-	case openrouter.StatusCompleted:
-		return Poll{State: PollDone, Lines: openRouterLines(b.Results, meta.PublicModel)}, nil
-	case openrouter.StatusFailed:
-		return Poll{State: PollFailed}, nil
-	case openrouter.StatusExpired:
-		return Poll{State: PollExpired}, nil
-	case openrouter.StatusCancelled:
-		return Poll{State: PollCancelled}, nil
-	case openrouter.StatusValidating, openrouter.StatusInProgress, openrouter.StatusFinalizing:
-		return Poll{State: PollRunning}, nil
-	default:
-		// A status OpenRouter adds later reads as still running until it is mapped.
-		return Poll{State: PollRunning}, nil
+	view := mapBifrostRetrieve(&schemas.BifrostBatchRetrieveResponse{
+		Status: schemas.BatchStatus(b.Status),
+		RequestCounts: schemas.BatchRequestCounts{
+			Total:     b.RequestCounts.Total,
+			Completed: b.RequestCounts.Completed,
+			Failed:    b.RequestCounts.Failed,
+		},
+	})
+	var lines []batch.LineResult
+	if view.FetchResults {
+		lines = openRouterLines(b.Results, meta.PublicModel)
 	}
+	return view.poll(lines), nil
 }
 
 func (s openRouterSubmitter) Cancel(context.Context, batch.Meta) error {

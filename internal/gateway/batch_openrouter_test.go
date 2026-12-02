@@ -33,7 +33,10 @@ func (f *fakeOpenRouter) handler(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = w.Write([]byte(`{"id":"batch_or_1","status":"validating"}`))
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/batches/batch_or_1":
-		body := `{"id":"batch_or_1","status":"` + f.status + `","results":null}`
+		body := `{"id":"batch_or_1","status":"` + f.status + `","request_counts":{"total":1,"completed":0,"failed":0},"results":null}`
+		if f.status == "finalizing" {
+			body = `{"id":"batch_or_1","status":"finalizing","request_counts":{"total":1,"completed":0,"failed":0},"results":null}`
+		}
 		if f.status == "completed" {
 			body = `{"id":"batch_or_1","status":"completed","results":[
 			 {"custom_id":"job-1","response":{"status_code":200,"body":{"object":"chat.completion","model":"anthropic/claude-haiku-5.5",
@@ -77,6 +80,25 @@ func newOpenRouterBatchGateway(t *testing.T) (http.Handler, *fakeOpenRouter) {
 }
 
 const openRouterBatchLine = `{"custom_id":"job-1","method":"POST","url":"/v1/chat/completions","body":{"model":"openrouter/anthropic/claude-haiku-5.5","messages":[{"role":"user","content":"hi"}]}}`
+
+func TestOpenRouterBatchFinalizingWithCounts(t *testing.T) {
+	h, fake := newOpenRouterBatchGateway(t)
+	rec := createClaudeBatch(t, h, openRouterBatchLine, batch.EndpointChatCompletions)
+	var created batch.PublicBatch
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	fake.status = "finalizing"
+	fake.mu.Unlock()
+	got := getBatch(t, h, created.ID)
+	if got.Status != batch.StatusFinalizing {
+		t.Fatalf("want finalizing, got %+v", got)
+	}
+	if got.RequestCounts.Total != 1 || got.RequestCounts.Completed != 0 {
+		t.Fatalf("request_counts: %+v", got.RequestCounts)
+	}
+}
 
 func TestOpenRouterBatchLifecycle(t *testing.T) {
 	h, fake := newOpenRouterBatchGateway(t)

@@ -86,7 +86,7 @@ func TestTryFinalizeBatchRejectsPathIDs(t *testing.T) {
 func TestStatusTerminal(t *testing.T) {
 	for st, want := range map[Status]bool{
 		StatusCompleted: true, StatusFailed: true, StatusCancelled: true, StatusExpired: true,
-		StatusValidating: false, StatusInProgress: false, StatusCancelling: false, Status("new"): false,
+		StatusValidating: false, StatusInProgress: false, StatusFinalizing: false, StatusCancelling: false, Status("new"): false,
 	} {
 		if st.Terminal() != want {
 			t.Fatalf("%q.Terminal() = %v", st, !want)
