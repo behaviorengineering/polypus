@@ -233,6 +233,8 @@ func TestLandingHrefsMatchRouteTable(t *testing.T) {
 		{landing.HrefAdminModelsAllow, pathAdminModelsAllow},
 		{landing.HrefHealthBackends, pathHealthBackends},
 		{landing.HrefHealthUpstreams, pathHealthUpstreams},
+		{landing.HrefOpsGraphs, pathOpsGraphs},
+		{landing.EchartsPath, pathEchartsJS},
 	}
 	for _, p := range pairs {
 		if p[0] != p[1] {

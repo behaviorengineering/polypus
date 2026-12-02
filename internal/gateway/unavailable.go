@@ -8,6 +8,7 @@ import (
 
 	"github.com/behaviorengineering/polypus/internal/gateway/upstream"
 	"github.com/behaviorengineering/polypus/internal/observability"
+	"github.com/behaviorengineering/polypus/internal/rollup"
 )
 
 type polypusFailureBody struct {
@@ -65,6 +66,10 @@ func dialFailureLabels(err error, upstreamName string) observability.DialFailure
 }
 
 // endDialSpan ends a dial span, labelling a failure with dialFailureLabels.
-func endDialSpan(span trace.Span, err error, upstreamName string) {
-	observability.EndDialSpan(span, err, dialFailureLabels(err, upstreamName))
+func endDialSpan(span trace.Span, err error, upstreamName string, store *rollup.Store) {
+	f := dialFailureLabels(err, upstreamName)
+	observability.EndDialSpan(span, err, f)
+	if err != nil && store != nil && f.Layer != "" {
+		store.RecordFailureLayer(f.Layer)
+	}
 }

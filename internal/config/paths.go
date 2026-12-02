@@ -108,6 +108,30 @@ func xdgDir(envName, homeSubdir string) (string, error) {
 	return filepath.Join(home, homeSubdir, "polypus"), nil
 }
 
+// RollupDBFile is the daily observability rollup SQLite file under the state directory.
+const RollupDBFile = "rollup.sqlite"
+
+// ResolveRollupDBPath picks the rollup database path.
+// Order: POLYPUS_ROLLUP_DB, then $XDG_STATE_HOME/polypus/rollup.sqlite.
+func ResolveRollupDBPath() (string, error) {
+	out, err := resolveRollupDBPath()
+	if err != nil {
+		return "", derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeNotReady), "config.ResolveRollupDBPath", "state dir")
+	}
+	return out, nil
+}
+
+func resolveRollupDBPath() (string, error) {
+	if path := strings.TrimSpace(os.Getenv("POLYPUS_ROLLUP_DB")); path != "" {
+		return path, nil
+	}
+	dir, err := DefaultStateDir()
+	if err != nil {
+		return "", fmt.Errorf("rollup db path: %w", err)
+	}
+	return filepath.Join(dir, RollupDBFile), nil
+}
+
 // AdminKeysFile is the admin key store's file name under the state directory.
 const AdminKeysFile = "admin-api-keys.json"
 

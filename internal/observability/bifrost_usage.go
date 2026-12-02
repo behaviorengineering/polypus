@@ -349,7 +349,7 @@ func fillLLMIdentityFromErrorExtra(llm *schemas.LLMSpanData, ef *schemas.Bifrost
 // populateLLMResponseUsage fills billed identity and usage on the response
 // hook. schemas.Tracer does not pass the request here, so identity comes from
 // the span (request hook), BifrostContext, response ExtraFields, or error ExtraFields.
-func populateLLMResponseUsage(span *schemas.Span, resp *schemas.BifrostResponse, berr *schemas.BifrostError, bctx *schemas.BifrostContext) {
+func populateLLMResponseUsage(span *schemas.Span, resp *schemas.BifrostResponse, berr *schemas.BifrostError, bctx *schemas.BifrostContext, rec UsageRecorder) {
 	if span == nil {
 		return
 	}
@@ -382,6 +382,12 @@ func populateLLMResponseUsage(span *schemas.Span, resp *schemas.BifrostResponse,
 	}
 	if llm.Usage != nil {
 		overlayOpenInferenceTokenCounts(span, llm.Usage)
+		if rec != nil {
+			p := int64(llm.Usage.PromptTokens)
+			c := int64(llm.Usage.CompletionTokens)
+			tot := int64(llm.Usage.TotalTokens)
+			rec(p, c, tot)
+		}
 	}
 	applyLLMIdentityAttributes(span, llm)
 	overlayOpenInferenceBilledIdentity(span, llm.Provider, llm.RequestModel, responseModel)

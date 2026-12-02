@@ -30,6 +30,7 @@ type BifrostOTelTracer struct {
 	handles     sync.Map // span handle -> *otelSpanBridge.
 	deferred    sync.Map // trace ID -> schemas.SpanHandle.
 	streamAccum sync.Map // trace ID -> *streamChunkAccumulator.
+	usage       UsageRecorder
 }
 
 type streamChunkAccumulator struct {
@@ -42,6 +43,14 @@ var _ schemas.Tracer = (*BifrostOTelTracer)(nil)
 // NewBifrostOTelTracer returns a tracer suitable for schemas.BifrostConfig.Tracer.
 func NewBifrostOTelTracer() *BifrostOTelTracer {
 	return &BifrostOTelTracer{}
+}
+
+// SetUsageRecorder sets the token overlay hook. Nil is safe (no rollup).
+func (t *BifrostOTelTracer) SetUsageRecorder(r UsageRecorder) {
+	if t == nil {
+		return
+	}
+	t.usage = r
 }
 
 // CreateTrace returns parentID, or a new random trace ID. Bifrost calls it only when
@@ -140,7 +149,7 @@ func (t *BifrostOTelTracer) PopulateLLMResponseAttributes(bctx *schemas.BifrostC
 	if err != nil && err.Error != nil {
 		bridge.schema.SetAttribute("error.message", err.Error.Message)
 	}
-	populateLLMResponseUsage(bridge.schema, resp, err, bctx)
+	populateLLMResponseUsage(bridge.schema, resp, err, bctx, t.usage)
 	flushBifrostSpanAttributes(bridge)
 }
 

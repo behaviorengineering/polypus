@@ -19,6 +19,8 @@ const BannerPath = "/media/banner.webp"
 // Public hrefs the landing page advertises. They must match the gateway route table
 // (TestLandingHrefsMatchRouteTable).
 const (
+	HrefOpsGraphs        = "/v1/ops/graphs"
+	EchartsPath          = "/media/echarts.min.js"
 	HrefAPIs             = "/v1/apis"
 	HrefOpenAIModels     = "/v1/apis/openai/models"
 	HrefSystemOneModels  = "/v1/apis/systemone/models"
@@ -114,6 +116,17 @@ section.allow h2 { margin-bottom: 0.9rem; }
 #allow-result:empty { display: none; }
 footer.version-footer { max-width: 64rem; margin: 0 auto; padding: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; text-align: center; }
 footer.version-footer a { color: var(--muted); text-decoration: underline; }
+.tabs { display: flex; gap: 0.5rem; max-width: 64rem; margin: 0 auto; padding: 1rem 1.25rem 0; }
+.tab { background: var(--card); border: 1px solid var(--line); color: var(--fg); padding: 0.45rem 1rem; border-radius: 999px; cursor: pointer; font: inherit; }
+.tab[aria-selected="true"] { border-color: var(--brand); background: rgba(189, 80, 209, 0.15); color: #fff; }
+.panel-graphs { display: none; }
+.panel-overview.active { display: block; }
+.panel-graphs.active { display: block; }
+.graph-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); max-width: 64rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
+.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0.75rem; min-height: 220px; }
+.graph-card h3 { margin: 0 0 0.5rem; font-size: 0.95rem; font-weight: 600; }
+.graph-chart { width: 100%; height: 180px; }
+.graph-note { color: var(--muted); font-size: 0.8rem; margin: 0; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -122,6 +135,11 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
 <a class="docs" href="` + landingDocsURL + `">Docs</a>
 </div></header>
 <main>
+<nav class="tabs" role="tablist" aria-label="Gateway sections">
+<button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
+<button type="button" class="tab" role="tab" id="tab-graphs" aria-controls="panel-graphs" aria-selected="false">Graphs</button>
+</nav>
+<div id="panel-overview" class="panel-overview active">
 <div class="intro">
 <div class="hero"><img class="banner" src="` + BannerPath + `" width="1536" height="753" alt="Polypus"></div>
 <section class="allow">
@@ -159,8 +177,13 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
 </section>{{end}}
 </div>
 </div>
+</div>
+<div id="panel-graphs" class="panel-graphs" role="tabpanel" aria-labelledby="tab-graphs">
+<div id="graph-grid" class="graph-grid" aria-live="polite"></div>
+</div>
 </main>
 <footer class="version-footer" aria-label="Gateway version">Polypus {{.Version}} · <a href="` + landingDocsURL + `">behaviorengineering.github.io/polypus</a></footer>
+<script src="` + EchartsPath + `"></script>
 <script>
 (function () {
   var form = document.getElementById('allow-form');
@@ -184,6 +207,82 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
       out.textContent = String(err);
     });
   });
+})();
+(function () {
+  var tabOverview = document.getElementById('tab-overview');
+  var tabGraphs = document.getElementById('tab-graphs');
+  var panelOverview = document.getElementById('panel-overview');
+  var panelGraphs = document.getElementById('panel-graphs');
+  var grid = document.getElementById('graph-grid');
+  if (!tabOverview || !tabGraphs || !panelOverview || !panelGraphs) return;
+  function selectTab(which) {
+    var graphs = which === 'graphs';
+    tabOverview.setAttribute('aria-selected', graphs ? 'false' : 'true');
+    tabGraphs.setAttribute('aria-selected', graphs ? 'true' : 'false');
+    panelOverview.classList.toggle('active', !graphs);
+    panelGraphs.classList.toggle('active', graphs);
+    if (graphs) loadGraphs();
+  }
+  tabOverview.addEventListener('click', function () { selectTab('overview'); });
+  tabGraphs.addEventListener('click', function () { selectTab('graphs'); });
+  function loadGraphs() {
+    if (!grid || grid.dataset.loaded === '1') return;
+    grid.textContent = 'Loading…';
+    fetch('` + HrefOpsGraphs + `', { credentials: 'same-origin' }).then(function (res) {
+      return res.json();
+    }).then(function (payload) {
+      grid.textContent = '';
+      grid.dataset.loaded = '1';
+      (payload.cards || []).forEach(function (card) {
+        var el = document.createElement('article');
+        el.className = 'graph-card';
+        var h = document.createElement('h3');
+        h.textContent = card.title || card.id;
+        el.appendChild(h);
+        var chart = document.createElement('div');
+        chart.className = 'graph-chart';
+        el.appendChild(chart);
+        grid.appendChild(el);
+        if (typeof echarts === 'undefined') {
+          var p = document.createElement('p');
+          p.className = 'graph-note';
+          p.textContent = card.message || 'Charts unavailable';
+          el.appendChild(p);
+          return;
+        }
+        var instance = echarts.init(chart, 'dark');
+        if (card.status === 'not-a-chart' || card.status === 'empty') {
+          instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: card.message || card.status, fill: '#a99bb0', fontSize: 12 } } });
+          return;
+        }
+        if (card.status === 'live' && card.poll_href) {
+          fetch(card.poll_href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (text) {
+            instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: text.slice(0, 400), fill: '#d9cbe0', fontSize: 11, width: 240, overflow: 'break' } } });
+          }).catch(function () {
+            instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: 'Live poll failed', fill: '#a99bb0' } } });
+          });
+          return;
+        }
+        var series = (card.series || []).map(function (s) {
+          return { name: s.name, type: 'line', data: (s.points || []).map(function (p) { return p.y; }) };
+        });
+        var labels = ((card.series && card.series[0] && card.series[0].points) || []).map(function (p) { return p.x; });
+        instance.setOption({
+          tooltip: { trigger: 'axis' },
+          legend: { textStyle: { color: '#a99bb0' } },
+          grid: { left: 40, right: 16, top: 32, bottom: 28 },
+          xAxis: { type: 'category', data: labels, axisLabel: { color: '#a99bb0', fontSize: 10 } },
+          yAxis: { type: 'value', axisLabel: { color: '#a99bb0' } },
+          series: series
+        });
+        if ((!card.series || !card.series.length) && card.message) {
+          instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: card.message, fill: '#a99bb0', fontSize: 12 } } });
+        }
+      });
+    }).catch(function (err) {
+      grid.textContent = String(err);
+    });
+  }
 })();
 </script>
 </body>

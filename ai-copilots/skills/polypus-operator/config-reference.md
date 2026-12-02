@@ -230,6 +230,7 @@ Optional cache: `POLYPUS_MODELS_CACHE` or `~/.cache/polypus/models-inventory.jso
 |-----|----------------|------|
 | `POLYPUS_MODELS_ALLOW_OVERLAY` | `~/.local/state/polypus/models-allow-overlay.yaml` | Extra `models.allow` entries (additive; not in git config) |
 | `POLYPUS_ADMIN_KEYS` | `~/.local/state/polypus/admin-api-keys.json` | Hashed gateway access keys (`polypus admin-key` CLI) |
+| `POLYPUS_ROLLUP_DB` | `~/.local/state/polypus/rollup.sqlite` | Daily observability rollups for the gateway Graphs tab (`polypus rollup show`) |
 
 `GET /v1/admin/models/allow` returns `{"object":"allow_overlay","backends":{...}}` with downstream slugs per backend (empty `backends` when the overlay file is missing). Probe: `curl -sS http://127.0.0.1:1320/v1/admin/models/allow`.
 

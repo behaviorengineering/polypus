@@ -18,6 +18,16 @@ func TestBannerWebPEmbedded(t *testing.T) {
 	}
 }
 
+func TestEchartsJSEmbedded(t *testing.T) {
+	b := EchartsJS()
+	if len(b) < 1000 {
+		t.Fatalf("echarts is %d bytes", len(b))
+	}
+	if !bytes.Contains(b, []byte("echarts")) {
+		t.Fatal("expected echarts identifier in bundle")
+	}
+}
+
 func TestBannerWebPReturnsACopy(t *testing.T) {
 	first := BannerWebP()
 	want := bytes.Clone(first)

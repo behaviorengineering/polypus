@@ -27,7 +27,13 @@ func (h chatHandler) dialChat(w http.ResponseWriter, r *http.Request, req chatRe
 	ctx, span := observability.StartLLMSpan(r.Context(), "polypus.chat", observability.LLMSpanAttrs{
 		Model: req.model, BackendID: t.id, BackendURL: t.url, Downstream: t.downstream,
 	})
-	defer func() { endDialSpan(span, err, t.id) }()
+	started := time.Now()
+	defer func() {
+		endDialSpan(span, err, t.id, h.rollup)
+		if err == nil && h.rollup != nil {
+			h.rollup.RecordHopLatency(time.Since(started).Milliseconds())
+		}
+	}()
 	r = r.WithContext(ctx)
 	kind := config.ChatKindOf(req.vision, req.thinking)
 	hop := h.timeouts.ResolveChat(r.Header.Get(config.TimeoutHeader), t.id, kind)
@@ -82,11 +88,11 @@ func (c chatCall) routerCall(w http.ResponseWriter, sel *selectedModel, timeout 
 }
 
 // selection returns the recorder of a composed router's pick, or nil for a leaf call.
-func (c chatCall) selection(ctx context.Context) *selectedModel {
-	if !c.recordRouterSelectedModel {
+func (h chatHandler) selection(ctx context.Context, record bool) *selectedModel {
+	if !record {
 		return nil
 	}
-	return &selectedModel{ctx: ctx}
+	return &selectedModel{ctx: ctx, store: h.rollup, mixIndex: h.mixIndex}
 }
 
 // bifrostChatStream dials a chat stream through Bifrost: the hop bounds the wait for
@@ -99,7 +105,7 @@ func (h chatHandler) bifrostChatStream(w http.ResponseWriter, r *http.Request, c
 	hop := hopBudget(c.hop, config.DefaultTimeouts().Chat)
 	wd := startStreamWatchdog(hop, h.timeouts.ResolveStreamIdle(backendID), cancel)
 	defer wd.stop()
-	sel := c.selection(r.Context())
+	sel := h.selection(r.Context(), c.recordRouterSelectedModel)
 	chunks, errCh, err := h.chat.ChatCompletionStreamRaw(streamCtx, c.routerCall(w, sel, 0))
 	if err != nil {
 		if wd.timedOut() {
@@ -116,7 +122,7 @@ func (h chatHandler) bifrostChatStream(w http.ResponseWriter, r *http.Request, c
 // whole call.
 func (h chatHandler) bifrostChatResponse(w http.ResponseWriter, r *http.Request, c chatCall) error {
 	backendID := c.target.id
-	sel := c.selection(r.Context())
+	sel := h.selection(r.Context(), c.recordRouterSelectedModel)
 	hop := hopBudget(c.hop, config.DefaultTimeouts().Chat)
 	raw, err := h.chat.ChatCompletionRaw(r.Context(), c.routerCall(w, sel, hop))
 	if err != nil {
