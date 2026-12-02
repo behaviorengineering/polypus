@@ -163,7 +163,7 @@ type handlerOptions struct {
 	overlayPath    string
 	adminKeysPath  string
 	clock          func() time.Time
-	claudeBatches  batches.ClaudeBatches
+	claudeBatches  batches.BifrostBatches
 	policies       *outbound.Policies
 	openRouterGet  openRouterClientGet
 	logger         *slog.Logger
@@ -246,7 +246,7 @@ func WithAdminStateDir(dir string) HandlerOption {
 
 // withClaudeBatches sets the Anthropic Message Batches surface the batch service
 // uses (tests). By default it comes from the router client. Panics if b is nil.
-func withClaudeBatches(b batches.ClaudeBatches) HandlerOption {
+func withClaudeBatches(b batches.BifrostBatches) HandlerOption {
 	if b == nil {
 		panic("gateway: withClaudeBatches(nil)")
 	}

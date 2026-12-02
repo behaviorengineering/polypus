@@ -14,24 +14,12 @@ type Job struct {
 	Lines      []batch.InputLine
 }
 
-// PollState is where an upstream batch stands.
-type PollState int
-
-// Upstream batch states. The zero value is no state: a Submitter that returns
-// Poll{} by mistake fails the refresh instead of reading as still running.
-const (
-	pollUnknown   PollState = iota // zero value: the Submitter set no state.
-	PollRunning                    // still processing.
-	PollDone                       // finished; Poll.Lines holds every line.
-	PollFailed                     // the batch failed as a whole, no output.
-	PollExpired                    // the provider expired it, no output.
-	PollCancelled                  // cancelled upstream with no output to keep.
-)
-
-// Poll is one look at an upstream batch.
+// Poll is one look at an upstream batch. Status must be set; an empty Status is invalid.
 type Poll struct {
-	State PollState
-	// Lines holds every finished line when State is PollDone.
+	Status         batch.Status
+	RequestCounts  *batch.RequestCounts
+	ProviderStatus string
+	// Lines holds every finished line once the provider is done.
 	Lines []batch.LineResult
 }
 

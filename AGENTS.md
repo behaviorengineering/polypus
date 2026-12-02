@@ -7,7 +7,8 @@ This module is the Polypus inference gateway. Humans read [README.md](README.md)
 1. [ai-copilots/skills/polypus-operator/SKILL.md](ai-copilots/skills/polypus-operator/SKILL.md)
 2. [ai-copilots/skills/polypus-operator/openai-compat.md](ai-copilots/skills/polypus-operator/openai-compat.md) (public OpenAI contract and upstream adapters)
 3. [ai-copilots/skills/polypus-backend-inventory/SKILL.md](ai-copilots/skills/polypus-backend-inventory/SKILL.md) (when adding backends, inventory, or Allow model)
-4. [ai-copilots/skills/release-polypus/SKILL.md](ai-copilots/skills/release-polypus/SKILL.md) (when tagging / releasing)
+4. [ai-copilots/skills/polypus-batch/SKILL.md](ai-copilots/skills/polypus-batch/SKILL.md) (batch lifecycle, Bifrost batch APIs, live retrieve)
+5. [ai-copilots/skills/release-polypus/SKILL.md](ai-copilots/skills/release-polypus/SKILL.md) (when tagging / releasing)
 
 **Load when someone sets up their own Polypus:** [ai-copilots/skills/polypus-setup/SKILL.md](ai-copilots/skills/polypus-setup/SKILL.md), which follows [docs/setup.md](docs/setup.md).
 

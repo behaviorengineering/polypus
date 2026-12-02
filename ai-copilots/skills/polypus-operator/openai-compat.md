@@ -16,7 +16,8 @@ Load when editing `internal/gateway`, `internal/clients`, Batch retrieve/create,
 CORRECT:
 
 ```text
-GET /v1/batches/{id} → 200 PublicBatch (status in_progress) while Workers AI poll is empty.
+GET /v1/batches/{id} → 200 PublicBatch (status in_progress or finalizing) while the provider is still working.
+GET /v1/batches/{id} → 200 last-known PublicBatch (status in_progress) when Workers AI poll JSON is empty.
 ```
 
 PROHIBITED:

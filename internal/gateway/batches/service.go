@@ -218,29 +218,41 @@ func (s *Service) Refresh(ctx context.Context, backend config.BackendDef, meta b
 		poll, perr = sub.Poll(ctx, meta)
 		return perr
 	}); err != nil {
+		span.SetAttributes(attribute.Bool("polypus.batch.poll_miss", true))
 		return meta, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), opRefresh, "poll").
 			With("batch_id", meta.ID)
 	}
-	now := s.cfg.Now().Unix()
-	switch poll.State {
-	case pollUnknown:
-		return meta, derrors.New(derrors.CodeInternal, opRefresh, "submitter returned no poll state").
+	if poll.Status == "" {
+		return meta, derrors.New(derrors.CodeInternal, opRefresh, "submitter returned no poll status").
 			With("batch_id", meta.ID)
-	case PollDone:
+	}
+	if poll.ProviderStatus != "" {
+		span.SetAttributes(attribute.String("polypus.batch.provider_status", poll.ProviderStatus))
+		meta.ProviderStatus = poll.ProviderStatus
+	}
+	applyLiveRequestCounts(&meta, poll.RequestCounts)
+	now := s.cfg.Now().Unix()
+	if len(poll.Lines) > 0 {
 		return s.finalize(ctx, meta, poll.Lines)
-	case PollFailed:
+	}
+	switch poll.Status {
+	case batch.StatusCompleted:
+		return s.finalize(ctx, meta, poll.Lines)
+	case batch.StatusFailed:
 		meta.Status = batch.StatusFailed
 		meta.FailedAt = now
-	case PollExpired:
+	case batch.StatusExpired:
 		meta.Status = batch.StatusExpired
-	case PollCancelled:
+	case batch.StatusCancelled:
 		meta.Status = batch.StatusCancelled
 		meta.CancelledAt = now
-	case PollRunning:
-		if meta.Status != batch.StatusValidating {
-			return meta, nil
+	case batch.StatusValidating, batch.StatusInProgress, batch.StatusFinalizing, batch.StatusCancelling:
+		if meta.Status == batch.StatusValidating && poll.Status != batch.StatusValidating {
+			meta.InProgressAt = now
 		}
-		meta.Status = batch.StatusInProgress
+		meta.Status = poll.Status
+	default:
+		meta.Status = poll.Status
 	}
 	return meta, s.save(ctx, opRefresh, meta)
 }
