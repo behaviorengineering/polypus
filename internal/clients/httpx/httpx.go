@@ -42,15 +42,27 @@ type JSONGet struct {
 // into a T. Errors carry g.Op.
 func GetJSON[T any](ctx context.Context, h HTTP, g JSONGet) (T, error) {
 	var out T
+	raw, err := GetBytes(ctx, h, g)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return out, derrors.Wrap(err, derrors.CodeUnavailable, g.Op, "decode")
+	}
+	return out, nil
+}
+
+// GetBytes GETs g.URL through the outbound seam and returns the capped body on 2xx.
+func GetBytes(ctx context.Context, h HTTP, g JSONGet) ([]byte, error) {
 	if ctx == nil {
-		return out, derrors.New(derrors.CodeInvalid, g.Op, "context required")
+		return nil, derrors.New(derrors.CodeInvalid, g.Op, "context required")
 	}
 	if h.Client == nil {
-		return out, derrors.New(derrors.CodeInternal, g.Op, "http client required")
+		return nil, derrors.New(derrors.CodeInternal, g.Op, "http client required")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.URL, nil)
 	if err != nil {
-		return out, derrors.Wrap(err, derrors.CodeInternal, g.Op, "request")
+		return nil, derrors.Wrap(err, derrors.CodeInternal, g.Op, "request")
 	}
 	for k, vals := range g.Header {
 		for _, v := range vals {
@@ -60,20 +72,17 @@ func GetJSON[T any](ctx context.Context, h HTTP, g JSONGet) (T, error) {
 	resp, err := h.Policies.Do(ctx, h.Dep, h.Client, req)
 	if err != nil {
 		outbound.CloseResponse(resp)
-		return out, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), g.Op, "fetch")
+		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), g.Op, "fetch")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := ReadCapped(resp.Body, g.MaxBody, g.Op)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	if err := statusError(g.Op, resp.StatusCode, raw); err != nil {
-		return out, err
+		return nil, err
 	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return out, derrors.Wrap(err, derrors.CodeUnavailable, g.Op, "decode")
-	}
-	return out, nil
+	return raw, nil
 }
 
 // statusError maps a non-2xx upstream answer to a domain error, or returns nil for a

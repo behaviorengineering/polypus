@@ -51,7 +51,7 @@ func TestCommandsUseRunEOnly(t *testing.T) {
 func TestCommandTreeNames(t *testing.T) {
 	root := newRoot()
 	wantRoot := []string{
-		"version", "processes", "init", "secret", "serve", "switchyard-render", "admin-key", "deploy",
+		"version", "processes", "init", "secret", "serve", "switchyard-render", "admin-key", "rollup", "deploy",
 	}
 	gotRoot := commandNames(root.Commands())
 	if !sameSet(gotRoot, wantRoot) {

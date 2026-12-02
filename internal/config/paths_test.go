@@ -132,6 +132,15 @@ func TestResolveBatchDirPrefersEnv(t *testing.T) {
 	}
 }
 
+func TestResolveRollupDBPathPrefersEnv(t *testing.T) {
+	explicit := filepath.Join(t.TempDir(), "custom.sqlite")
+	t.Setenv("POLYPUS_ROLLUP_DB", explicit)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if got, err := ResolveRollupDBPath(); err != nil || got != explicit {
+		t.Fatalf("got %q want %q", got, explicit)
+	}
+}
+
 func TestDefaultStateDirUsesHomeLocalState(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

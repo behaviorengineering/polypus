@@ -130,7 +130,7 @@ func (h batchesHandler) serveBatchCreate(w http.ResponseWriter, r *http.Request)
 		Model: publicModel, BackendID: backendID, BackendURL: backend.BaseURL, Downstream: downstream,
 	})
 	var createErr error
-	defer func() { endDialSpan(span, createErr, backendID) }()
+	defer func() { endDialSpan(span, createErr, backendID, nil) }()
 	ctx, cancel := h.batchHopContext(ctx, r.Header.Get(config.TimeoutHeader), backendID)
 	defer cancel()
 	meta, createErr := h.batches.Create(ctx, batches.CreateRequest{

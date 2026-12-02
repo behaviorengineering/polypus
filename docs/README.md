@@ -37,4 +37,5 @@ The [quick start](quick-start.md) gives you one message to paste into a coding a
 - [Install a release binary](install.md) to get the `polypus` command.
 - [Run Polypus on your machine](run-locally.md) to work on the gateway itself.
 - [Choosing a Switchyard routing type](switchyard/README.md) to pick a router per route.
+- [Observability graph catalog](observability-graphs.md) for which charts fit each operator audience and which signals back them.
 - [How releases reach binaries and images](releases.md) for release and image tags.
