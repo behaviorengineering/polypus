@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -97,6 +99,9 @@ func (cfg Config) CreateStore() (*Store, error) {
 	}
 	if cfg.Clock == nil {
 		return nil, derrors.New(derrors.CodeInvalid, op, "clock required")
+	}
+	if err := os.MkdirAll(filepath.Dir(cfg.Path), 0o700); err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInternal, op, "mkdir")
 	}
 	db, err := sql.Open("sqlite", cfg.Path)
 	if err != nil {
