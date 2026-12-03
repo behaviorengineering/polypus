@@ -3,9 +3,9 @@ hero:
   eyebrow: For the AI behavior engineer
   title: One address for every model your software calls
   lead: >-
-    Polypus is an OpenAI-compatible gateway for developers shaping how their AI
-    behaves. Your apps and agents call one address, and you change models,
-    routes and keys in one place.
+    Polypus is an <strong>OpenAI-compatible gateway</strong> for developers shaping how their AI
+    behaves. Your apps and agents call one address, and you change
+    <strong>models, routes and keys in one place</strong>.
   primary: { label: Run your own, path: /docs/setup }
   secondary: { label: Read the docs, path: /docs }
 
@@ -13,38 +13,44 @@ features:
   - icon: swap
     title: Swap the model, not the app
     text: >-
-      Moving to another model, provider or key is a gateway config change. Your
-      apps keep calling the same address with the same OpenAI client.
+      Moving to another model, provider or key is <strong>a gateway config change</strong>. Your
+      apps keep calling the same address with <strong>the same OpenAI client</strong>. Local
+      and remote models share that address, so you can compose the one that
+      fits the job without rewriting the apps.
   - icon: route
-    title: Route each turn by how it is going
+    title: An easy call stays cheap, and a hard call moves up
     text: >-
-      Named routers pick a model per turn: a stage router that reads tool
+      <strong>Named routers pick a model per turn</strong>: a stage router that reads tool
       progress, an LLM classifier, escalation that latches to a strong model,
-      and fallback.
+      and fallback. An easy turn stays on the cheap model and a hard turn goes
+      to the strong one.
     link: { label: Choose a router, path: /docs/switchyard }
   - icon: eye
     title: See every call
     text: >-
-      Traces go to Phoenix and HyperDX, and every failed call leaves a JSON dump
-      that an agent can read to work out what went wrong.
+      Traces go to <strong>Phoenix and HyperDX</strong>, and every failed call leaves <strong>a JSON dump</strong>
+      that an agent can read to work out what went wrong. When a composed
+      behavior fails, you can see where the run went wrong and fix it.
   - icon: key
     title: Keys stay out of your apps
     text: >-
-      The gateway holds every provider URL and key, read from the OS keyring.
-      Your apps carry one client key, or none on your own machine.
+      The gateway holds every provider URL and key, read from <strong>the OS keyring</strong>.
+      Your apps carry <strong>one client key, or none</strong> on your own machine. Those
+      provider keys are not copied onto every app and every device.
   - icon: shield
-    title: Yours, on your tailnet
+    title: Only your Tailscale devices can call it
     text: >-
-      polypus deploy runs the whole stack in Docker on your machine. Nothing
-      publishes a host port, so only devices on your Tailscale network can call
-      it.
+      polypus deploy runs the whole stack in Docker on your machine. <strong>Nothing
+      publishes a host port</strong>, so only devices on your Tailscale network can call
+      it. Your devices can share that one address, and <strong>the public internet
+      cannot reach it</strong>.
     link: { label: Set it up, path: /docs/setup }
 
 code:
-  title: Your client already speaks it
+  title: Your OpenAI client already works
   text: >-
-    Point any OpenAI client at your gateway and pick a model or a router by
-    name. The default deploy defines router/turno for chat.
+    Point any OpenAI client at your gateway and pick a <strong>model or a router by
+    name</strong>. The default deploy defines <strong>router/turno</strong> for chat.
   sample: |
     curl https://polypus-laptop.tail1234.ts.net/v1/chat/completions \
       -H "Authorization: Bearer $POLYPUS_API_KEY" \
@@ -63,12 +69,12 @@ capabilities:
     - Model catalogue with allow lists
 
 backends:
-  title: Arms it can reach
+  title: Backends it can reach
   items: [OpenRouter, Claude, Gemini, Cloudflare Workers AI, LM Studio, Local MLX speech]
 
 cta:
   title: Run your own Polypus
   text: >-
-    One guide takes you from an empty machine to a locked gateway on your
-    tailnet, and a coding agent can walk you through it.
+    One guide takes you from <strong>an empty machine</strong> to a gateway on your Tailscale
+    network, and <strong>a coding agent</strong> can walk you through it.
   primary: { label: Start the setup, path: /docs/setup }

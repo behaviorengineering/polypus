@@ -208,6 +208,8 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
 (function () {
   var catalog = document.getElementById('graph-grid');
   if (!catalog) return;
+  var chartInstances = [];
+  var chartPending = [];
   var concernOrder = [
     ['phoenix-metrics', 'Phoenix Metrics', 'Canned project dashboards in Phoenix for traces, latency, token volume, and model costs.'],
     ['work', 'Work', 'Track whether easy turns stay cheap, hard turns escalate to strong models, and token spend stays inside allowance.'],
@@ -231,6 +233,7 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   function renderCard(card, parent) {
     var el = document.createElement('article');
     el.className = 'graph-card';
+    if (card.id) el.dataset.id = card.id;
     var h = document.createElement('h3');
     h.textContent = card.title || card.id;
     el.appendChild(h);
@@ -273,7 +276,26 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
       var chart = document.createElement('div');
       chart.className = 'graph-chart';
       el.appendChild(chart);
+      if (card.message) {
+        var cap = document.createElement('p');
+        cap.className = 'graph-note';
+        cap.style.marginTop = '0.5rem';
+        cap.style.flex = '0';
+        cap.textContent = card.message;
+        el.appendChild(cap);
+      }
       parent.appendChild(el);
+      chartPending.push({ mount: chart, card: card });
+      return;
+    }
+    appendNote(el, card.message || 'No data yet');
+    parent.appendChild(el);
+  }
+  function initCharts() {
+    if (typeof echarts === 'undefined') return;
+    chartPending.forEach(function (item) {
+      var card = item.card;
+      var chart = item.mount;
       var labels = ((card.series[0] && card.series[0].points) || []).map(function (p) { return p.x; });
       var oneDay = labels.length === 1;
       var chartType = oneDay ? 'bar' : 'line';
@@ -293,18 +315,9 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
         series: series
       });
       instance.resize();
-      if (card.message) {
-        var cap = document.createElement('p');
-        cap.className = 'graph-note';
-        cap.style.marginTop = '0.5rem';
-        cap.style.flex = '0';
-        cap.textContent = card.message;
-        el.appendChild(cap);
-      }
-      return;
-    }
-    appendNote(el, card.message || 'No data yet');
-    parent.appendChild(el);
+      chartInstances.push(instance);
+    });
+    chartPending = [];
   }
   function loadGraphs() {
     if (catalog.dataset.loaded === '1') return;
@@ -343,10 +356,14 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
         section.appendChild(grid);
         catalog.appendChild(section);
       });
+      initCharts();
     }).catch(function (err) {
       catalog.textContent = String(err);
     });
   }
+  window.addEventListener('resize', function () {
+    chartInstances.forEach(function (inst) { inst.resize(); });
+  });
   loadGraphs();
 })();
 </script>

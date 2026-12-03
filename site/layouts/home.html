@@ -6,7 +6,7 @@
       <img class="hero__banner" src="{{ "media/banner.webp" | relURL }}" alt="Polypus. One face. Many arms. Stay local." width="760">
       <p class="eyebrow">{{ $l.hero.eyebrow }}</p>
       <h1>{{ $l.hero.title }}</h1>
-      <p class="hero__lead">{{ $l.hero.lead }}</p>
+      <p class="hero__lead">{{ $l.hero.lead | safeHTML }}</p>
       <div class="actions">
         <a class="btn btn--primary" href="{{ (site.GetPage $l.hero.primary.path).RelPermalink }}">{{ $l.hero.primary.label }} {{ partial "icon.html" "arrow" }}</a>
         <a class="btn btn--ghost" href="{{ (site.GetPage $l.hero.secondary.path).RelPermalink }}">{{ $l.hero.secondary.label }}</a>
@@ -16,12 +16,256 @@
   </section>
 
   <section class="band">
+    <div class="band__inner">
+      <h2>See which service stopped the call</h2>
+      <div class="capture" id="capture-where-it-broke">
+        <img src="{{ "media/where-it-broke-2x.webp" | relURL }}" alt="Phoenix trace. 1 Failed span is polypus.chat. 2 Open breaker is upstream lm_studio unavailable, circuit breaker is open. 3 The model is lm_studio/ornith-1.0-9b." width="2782">
+      </div>
+      <p class="capture__so">When a call fails, you can see <strong>which upstream stopped it</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Which model ran</h2>
+      <div class="capture" id="capture-which-model-ran">
+        <img src="{{ "media/which-model-ran.webp" | relURL }}" alt="Phoenix trace of a router call. 1 Failed chats. 2 The model is @cf/zai-org/glm-4.7-flash, status OK." width="2887">
+      </div>
+      <p class="capture__so">When <strong>a router picks the model</strong>, the trace shows which model ran.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>An easy call stays on the cheap model</h2>
+      <div class="capture" id="capture-easy-or-strong">
+        <img src="{{ "media/easy-or-strong.webp" | relURL }}" alt="Two router calls. The easy turn says ready and the selected model is cf_local/@cf/ibm-granite/granite-4.0-h-micro. The hard turn tool result is a failed checkout test, AssertionError assert 3 == 6, and the selected model is cf_local/@cf/zai-org/glm-4.7-flash." width="2232">
+      </div>
+      <p class="capture__so">An easy turn stays on the cheap model and <strong>a hard turn goes to the strong one</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Your apps call one address</h2>
+      <div class="capture" id="capture-one-address">
+        <img src="{{ "media/one-address.webp" | relURL }}" alt="A request to http://127.0.0.1:1320/v1/models. The headers are Host, User-Agent, and Accept. The response is HTTP 200. There is no Authorization header." width="1538">
+      </div>
+      <p class="capture__so">Your apps call that one address, and <strong>the provider keys stay in the keyring</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Local and remote models share that address</h2>
+      <div class="capture" id="capture-local-and-remote">
+        <img src="{{ "media/local-and-remote.webp" | relURL }}" alt="The model list at 127.0.0.1:1320. Local is lm_studio/gemma-4-e4b-it. Remote is cf_local/@cf/zai-org/glm-4.7-flash." width="1376">
+      </div>
+      <p class="capture__so">Local and remote models share that one address.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Allow a model</h2>
+      <div class="capture" id="capture-allow-a-model">
+        <img src="{{ "media/allow-a-model.webp" | relURL }}" alt="Allow model form on the gateway page. Heading Allow model, inventory check. Fields Backend cf_local and Model @cf/.... Button Add to allow list." width="1008">
+      </div>
+      <p class="capture__so">This form is <strong>one control on the gateway page</strong>. You name a backend and a model, allowed only when that model is in the inventory.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Phoenix and HyperDX sit on that page</h2>
+      <div class="capture" id="capture-health-collectors">
+        <img src="{{ "media/health-collectors.webp" | relURL }}" alt="Gateway Health and collectors. Backend health. Upstream breakers. Phoenix (Arize): OpenInference LLM traces for chat and router spans. HyperDX (OpenTelemetry): APM traces and logs." width="569">
+      </div>
+      <p class="capture__so">The same gateway page links to <strong>Phoenix and HyperDX</strong>, plus backend health and breakers.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>See cheap vs strong mix over days</h2>
+      <div class="capture" id="capture-cheap-vs-strong-mix">
+        <img src="{{ "media/cheap-vs-strong-mix.webp" | relURL }}" alt="Gateway Graphs card Cheap vs strong mix over time. A line chart from 2026-03-01 to 2026-03-07. Cheap starts near 90 and falls to about 42. Strong starts near 10 and rises to about 58. The lines cross near 2026-03-06." width="964">
+      </div>
+      <p class="capture__so">On the gateway Graphs tab you can see <strong>whether easy turns stayed on the cheap model</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>The models you allow</h2>
+      <div class="capture" id="capture-models-you-allow">
+        <img src="{{ "media/models-you-allow.webp" | relURL }}" alt="GET /v1/models returns 200. Published models include lm_studio/gemma-4-e4b-it owned by lm_studio, granite-4.0-h-micro owned by cloudflare, gemini-2.5-flash owned by google, and an OpenRouter gemma owned by openrouter." width="1378">
+      </div>
+      <p class="capture__so">This response is the models you allowed.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>OpenAI-compatible</h2>
+      <div class="capture" id="capture-openai-compatible">
+        <img src="{{ "media/openai-compatible.webp" | relURL }}" alt="GET /v1/apis returns the openai API titled OpenAI-compatible. Paths include POST /v1/chat/completions, POST /v1/embeddings, POST /v1/audio/speech, POST /v1/audio/transcriptions, GET /v1/audio/voices, POST /v1/files, POST /v1/batches, and GET /v1/apis/openai/models." width="816">
+      </div>
+      <p class="capture__so"><strong>An OpenAI client</strong> calls chat, embeddings, speech, and batches on these paths.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>A structured evaluation on one path</h2>
+      <div class="capture" id="capture-systemone">
+        <img src="{{ "media/systemone.webp" | relURL }}" alt="GET /v1/apis returns the systemone API. POST /v1/systemone is the evaluation. The model list is cf_local/@cf/typesafe/jev, cf_local/typesafe/jev, and openrouter/perplexity/pplx-decider-v1.2." width="1176">
+      </div>
+      <p class="capture__so"><strong>SystemOne</strong> is a structured evaluation on POST /v1/systemone, and the model in that call is <strong>a decider</strong> from the list in the response.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Read text aloud on that same address</h2>
+      <div class="capture" id="capture-speech">
+        <img src="{{ "media/speech.webp" | relURL }}" alt="POST /v1/audio/speech to 127.0.0.1:1320. The model is cf_local/@cf/deepgram/aura-2-en, the voice is luna, the input is ready, and the response format is mp3. The response is HTTP 200 with Content-Type audio/mpeg." width="1036">
+      </div>
+      <p class="capture__so">A speech call on that address comes back <strong>as audio</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Turn a recording into text on that same address</h2>
+      <div class="capture" id="capture-transcription">
+        <img src="{{ "media/transcription.webp" | relURL }}" alt="POST /v1/audio/transcriptions to 127.0.0.1:1320. The model is cf_local/@cf/deepgram/nova-3 and the file is speech.mp3. The response is HTTP 200 with text ready." width="907">
+      </div>
+      <p class="capture__so">A transcription call on that address comes back <strong>as text</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Turn text into a vector on that same address</h2>
+      <div class="capture" id="capture-embeddings">
+        <img src="{{ "media/embeddings.webp" | relURL }}" alt="POST /v1/embeddings to 127.0.0.1:1320. The model is cf_local/@cf/baai/bge-base-en-v1.5 and the input is ready. The response is HTTP 200, object list, model @cf/baai/bge-base-en-v1.5, object embedding, and the vector starts 0.0048675537109375, -0.0138702392578125. It has 768 values." width="1294">
+      </div>
+      <p class="capture__so">An embeddings call on that address comes back as a vector.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>See what each call cost</h2>
+      <div class="capture" id="capture-cost">
+        <img src="{{ "media/cost.webp" | relURL }}" alt="Phoenix last day. Cost in USD, with prompt and completion. The tall bars are about $1.20 and $1.00. Top models by cost, led by an OpenRouter model near $1, split into cache, input, output, and reasoning." width="938">
+      </div>
+      <p class="capture__so"><strong>Phoenix</strong> keeps a trace of every call, and this view ranks those calls by estimated cost.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Send a file of chats, and get a file of answers back</h2>
+      <div class="capture" id="capture-batches">
+        <img src="{{ "media/batches.webp" | relURL }}" alt="POST /v1/files purpose batch file batch-ready.jsonl, then POST /v1/batches with endpoint /v1/chat/completions and completion window 24h. GET status completed, 1 completed 0 failed. custom_id batch-ready, model openrouter/openai/gpt-oss-20b, content ready." width="1162">
+      </div>
+      <p class="capture__so">A chat batch on that address comes back <strong>as a file</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Keys in the keyring</h2>
+      <div class="capture" id="capture-keyring">
+        <img src="{{ "media/keyring.webp" | relURL }}" alt="polypus secret set dry-run would store OPENROUTER_API_KEY in keyring service polypus. The Keychain generic password has account OPENROUTER_API_KEY and service polypus. Also stored: CF_AI_API_KEY, CF_ACCOUNT_ID, DEEPINFRA_API_KEY, GEMINI_API_KEY, GEMINI_API_KEY_FREE. No secret values are shown." width="1182">
+      </div>
+      <p class="capture__so">Provider keys stay in the OS keyring, <strong>not in the apps</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Ask about a picture on that same address</h2>
+      <div class="capture" id="capture-vision">
+        <img src="{{ "media/vision.webp" | relURL }}" alt="POST /v1/chat/completions to 127.0.0.1:1320. The model is openrouter/google/gemini-3-flash-preview. The message has text asking for the main color and an image_url data PNG. The response is HTTP 200, model google/gemini-3-flash-preview, content Purple." width="1270">
+      </div>
+      <p class="capture__so">A vision call on that address comes back <strong>as text about the image</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>The model asks your app to run a function</h2>
+      <div class="capture" id="capture-tools">
+        <img src="{{ "media/tools.webp" | relURL }}" alt="POST /v1/chat/completions to 127.0.0.1:1320. The model is openrouter/google/gemini-3-flash-preview with tools get_weather and tool_choice required. The response is HTTP 200, finish_reason tool_calls, name get_weather, arguments city Sydney." width="1465">
+      </div>
+      <p class="capture__so">A tools call on that address comes back as <strong>a function the app can run</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>The reply starts arriving before it is finished</h2>
+      <div class="capture" id="capture-stream">
+        <img src="{{ "media/stream.webp" | relURL }}" alt="POST /v1/chat/completions to 127.0.0.1:1320 with stream true. HTTP 200, Content-Type text/event-stream. Chunks are chat.completion.chunk with content Ready then a period, finish_reason stop, then data DONE." width="1231">
+      </div>
+      <p class="capture__so">A streamed call on that address comes back <strong>piece by piece</strong>, then ends.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Search those same calls</h2>
+      <div class="capture" id="capture-hyperdx">
+        <img src="{{ "media/hyperdx.webp" | relURL }}" alt="HyperDX traces for service polypus. 122 results in the last day. Rows show StatusCode Ok and span names, including a chat call at 1583 milliseconds." width="747">
+      </div>
+      <p class="capture__so"><strong>HyperDX</strong> is the search view for those same calls.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <h2>Only your Tailscale devices can reach it</h2>
+      <div class="capture" id="capture-tailnet">
+        <svg viewBox="0 0 380 400" role="img" aria-label="Laptop, phone, and polypus-personal sit together on a Tailnet virtual network, linked over HTTPS. Public internet and host ports stay outside.">
+          <rect x="1.5" y="1.5" width="377" height="334" rx="28" fill="#faf6fc" stroke="#bd50d1" stroke-width="2"/>
+          <text x="190" y="66" text-anchor="middle" fill="#2f0035" font-family="Montserrat, system-ui, sans-serif" font-size="24" font-weight="700">Tailnet</text>
+          <text x="190" y="92" text-anchor="middle" fill="#6b5f70" font-family="Montserrat, system-ui, sans-serif" font-size="15" font-weight="500">virtual network</text>
+          <rect x="44" y="124" width="132" height="56" rx="12" fill="#fff" stroke="#2f0035" stroke-width="1.75"/>
+          <text x="110" y="152" text-anchor="middle" dominant-baseline="middle" fill="#2f0035" font-family="Montserrat, system-ui, sans-serif" font-size="18" font-weight="600">Laptop</text>
+          <rect x="204" y="124" width="132" height="56" rx="12" fill="#fff" stroke="#2f0035" stroke-width="1.75"/>
+          <text x="270" y="152" text-anchor="middle" dominant-baseline="middle" fill="#2f0035" font-family="Montserrat, system-ui, sans-serif" font-size="18" font-weight="600">Phone</text>
+          <rect x="44" y="236" width="292" height="58" rx="12" fill="#f3e8f6" stroke="#bd50d1" stroke-width="2"/>
+          <text x="190" y="265" text-anchor="middle" dominant-baseline="middle" fill="#2f0035" font-family="Montserrat, system-ui, sans-serif" font-size="20" font-weight="700">polypus-personal</text>
+          <defs>
+            <marker id="tailnet-arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+              <path d="M0 0 L10 5 L0 10 Z" fill="#bd50d1"/>
+            </marker>
+          </defs>
+          <path d="M110 180 V230" fill="none" stroke="#bd50d1" stroke-width="2" stroke-linecap="round" marker-end="url(#tailnet-arrow)"/>
+          <path d="M270 180 V230" fill="none" stroke="#bd50d1" stroke-width="2" stroke-linecap="round" marker-end="url(#tailnet-arrow)"/>
+          <text x="190" y="210" text-anchor="middle" fill="#9b2fb2" font-family="Montserrat, system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="0.08em">HTTPS</text>
+          <text x="190" y="372" text-anchor="middle" font-family="Montserrat, system-ui, sans-serif" font-size="15">
+            <tspan fill="#bd50d1" font-weight="700">✕</tspan>
+            <tspan fill="#6b5f70" font-weight="600">  Public internet</tspan>
+            <tspan fill="#b3a8b8" font-weight="500">  ·  </tspan>
+            <tspan fill="#6b5f70" font-weight="600">No host ports</tspan>
+          </text>
+        </svg>
+      </div>
+      <p class="capture__so">Your devices reach the gateway over HTTPS on your Tailscale network, and <strong>nothing is open to the public internet</strong>.</p>
+    </div>
+  </section>
+
+  <section class="band">
     <div class="band__inner features">
       {{- range $l.features }}
       <article class="feature">
         <span class="feature__icon">{{ partial "icon.html" .icon }}</span>
         <h2>{{ .title }}</h2>
-        <p>{{ .text }}</p>
+        <p>{{ .text | safeHTML }}</p>
         {{- with .link }}
         <a class="more" href="{{ (site.GetPage .path).RelPermalink }}">{{ .label }} {{ partial "icon.html" "arrow" }}</a>
         {{- end }}
@@ -34,7 +278,7 @@
     <div class="band__inner split">
       <div>
         <h2>{{ $l.code.title }}</h2>
-        <p>{{ $l.code.text }}</p>
+        <p>{{ $l.code.text | safeHTML }}</p>
       </div>
       <div class="code-card">{{ transform.Highlight $l.code.sample "bash" }}</div>
     </div>
@@ -60,7 +304,7 @@
   <section class="cta">
     <div class="cta__inner">
       <h2>{{ $l.cta.title }}</h2>
-      <p>{{ $l.cta.text }}</p>
+      <p>{{ $l.cta.text | safeHTML }}</p>
       <a class="btn btn--primary" href="{{ (site.GetPage $l.cta.primary.path).RelPermalink }}">{{ $l.cta.primary.label }} {{ partial "icon.html" "arrow" }}</a>
     </div>
   </section>

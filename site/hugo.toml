@@ -19,6 +19,7 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
       { path = "/docs", label = "Overview" },
       { path = "/docs/quick-start", label = "Quick start" },
       { path = "/docs/setup", label = "Run your own" },
+      { path = "/docs/security", label = "Keys and secrets" },
       { path = "/docs/install", label = "Install" },
       { path = "/docs/run-locally", label = "Run locally" },
     ]

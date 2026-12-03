@@ -70,6 +70,23 @@ func newRollupCmd() *cobra.Command {
 	}
 	show.Flags().IntVar(&days, "days", 30, "Maximum number of UTC days to return")
 	show.Flags().BoolVar(&asJSON, "json", false, "Emit JSON")
-	cmd.AddCommand(show)
+
+	var seedDays int
+	seed := &cobra.Command{
+		Use:   "seed",
+		Short: "Write illustrative demo rows into the rollup database",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			path, err := config.ResolveRollupDBPath()
+			if err != nil {
+				return err
+			}
+			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+			defer cancel()
+			return rollup.SeedConfig{Path: path, Days: seedDays}.Seed(ctx)
+		},
+	}
+	seed.Flags().IntVar(&seedDays, "days", 7, "Number of UTC days to write")
+
+	cmd.AddCommand(show, seed)
 	return cmd
 }

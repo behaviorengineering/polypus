@@ -1,6 +1,12 @@
 # Choosing a Switchyard routing type
 
-Switchyard sits between the client and the leaf models. The client always sends one route `id` as the model name, and Switchyard picks a **target** (a concrete model) for each turn.
+Switchyard is the sidecar that picks which model runs each turn. Your client still sends one route `id` as the model name. Switchyard then picks a **target** for that turn.
+
+This folder uses three words:
+
+- A **target** is a concrete model Switchyard can pick, such as `lm_studio/ornith-1.0-9b`.
+- A **leaf** is that model when it actually runs. Its callback still hits Polypus on `:1320`.
+- **Bifrost** is how Polypus dials Switchyard for composed `router/…` chat.
 
 Each page in this folder covers one routing type and when to use it. The upstream algorithm pages live in `providers/switchyard/docs/routing_algorithms/`.
 
