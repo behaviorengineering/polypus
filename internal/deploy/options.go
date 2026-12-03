@@ -39,6 +39,10 @@ type Options struct {
 	SecretNames []string
 	SkipPull    bool
 	DryRun      bool
+	// RecreateHyperDXClickHouse removes only the HyperDX ClickHouse volume
+	// (hyperdx_ch_data) before compose up. HyperDX traces are discarded.
+	// Phoenix, Tailscale and gateway volumes stay. Default is off.
+	RecreateHyperDXClickHouse bool
 	// HealthURL is the gateway's base URL for health and smoke checks: the
 	// environment's tailnet address unless overridden.
 	HealthURL string

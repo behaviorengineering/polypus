@@ -61,3 +61,13 @@ func TestCreateStoreRequiresPath(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestCreateStoreCreatesMissingParentDir(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "nested", "rollup.sqlite")
+	s, err := Config{Path: path, Clock: time.Now}.CreateStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+}

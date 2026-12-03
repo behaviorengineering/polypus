@@ -78,7 +78,7 @@ func batchLifecycle(ctx context.Context, opts Options) (string, error) {
 		// continue.
 	case batch.StatusFailed, batch.StatusExpired, batch.StatusCancelled:
 		return "", fmt.Errorf("batch terminal status %s", meta.Status)
-	case batch.StatusValidating, batch.StatusInProgress, batch.StatusCancelling:
+	case batch.StatusValidating, batch.StatusInProgress, batch.StatusFinalizing, batch.StatusCancelling:
 		return "", fmt.Errorf("batch not finished: %s", meta.Status)
 	default:
 		return "", fmt.Errorf("unexpected batch status %s", meta.Status)
@@ -170,7 +170,7 @@ func createBatch(ctx context.Context, baseURL, inputFileID string) (string, erro
 		return "", fmt.Errorf("batches create: empty id")
 	}
 	switch parsed.Status {
-	case batch.StatusValidating, batch.StatusInProgress, batch.StatusCompleted:
+	case batch.StatusValidating, batch.StatusInProgress, batch.StatusFinalizing, batch.StatusCompleted:
 		return parsed.ID, nil
 	case batch.StatusFailed, batch.StatusExpired, batch.StatusCancelling, batch.StatusCancelled:
 		return "", fmt.Errorf("batches create terminal status %s", parsed.Status)
@@ -199,7 +199,7 @@ func pollBatchTerminal(ctx context.Context, baseURL, batchID string) (batchMetaS
 		switch meta.Status {
 		case batch.StatusCompleted, batch.StatusFailed, batch.StatusExpired, batch.StatusCancelled:
 			return meta, nil
-		case batch.StatusValidating, batch.StatusInProgress, batch.StatusCancelling:
+		case batch.StatusValidating, batch.StatusInProgress, batch.StatusFinalizing, batch.StatusCancelling:
 			// keep polling.
 		default:
 			return meta, fmt.Errorf("batch poll unexpected status %s", meta.Status)

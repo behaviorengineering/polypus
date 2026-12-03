@@ -12,6 +12,7 @@ import (
 	"github.com/behaviorengineering/polypus/internal/batch"
 	"github.com/behaviorengineering/polypus/internal/config"
 	"github.com/behaviorengineering/polypus/internal/gateway/router"
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 // claudeBatchKeyEnv names the env var that holds the test key.
@@ -23,7 +24,8 @@ type claudeBatchRouter struct {
 	*fakeRouter
 	createdLines []batch.InputLine
 	createdModel string
-	ended        bool
+	status       schemas.BatchStatus
+	counts       schemas.BatchRequestCounts
 	cancelled    bool
 	results      []batch.LineResult
 	// backends is the backend id each call named, in order.
@@ -42,7 +44,14 @@ func (r *claudeBatchRouter) Status(_ context.Context, backendID, batchID string)
 	if batchID != "msgbatch_1" {
 		return router.BatchPoll{}, context.Canceled
 	}
-	return router.BatchPoll{Ended: r.ended, Cancelling: r.cancelled && !r.ended}, nil
+	st := r.status
+	if st == "" {
+		st = schemas.BatchStatusInProgress
+	}
+	if r.cancelled && st != schemas.BatchStatusEnded {
+		st = schemas.BatchStatusCancelling
+	}
+	return router.BatchPoll{Status: st, RequestCounts: r.counts, ProcessingStatus: string(st)}, nil
 }
 
 func (r *claudeBatchRouter) Results(_ context.Context, backendID, _, _ string) ([]batch.LineResult, error) {
@@ -138,7 +147,7 @@ func TestClaudeBatchLifecycle(t *testing.T) {
 		t.Fatalf("still running: %+v", got)
 	}
 
-	fr.ended = true
+	fr.status = schemas.BatchStatusEnded
 	fr.results = []batch.LineResult{
 		{CustomID: "job-1", Body: json.RawMessage(`{"object":"chat.completion","model":"claude_team/claude-sonnet-5-5","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}`)},
 		{CustomID: "job-2", ErrCode: "errored", ErrMessage: "invalid_request_error"},
@@ -180,13 +189,31 @@ func TestClaudeBatchCancelKeepsFinishedLines(t *testing.T) {
 		t.Fatalf("cancelling: %+v", got)
 	}
 
-	fr.ended = true
+	fr.status = schemas.BatchStatusEnded
 	fr.results = []batch.LineResult{
 		{CustomID: "job-1", Body: json.RawMessage(`{"object":"chat.completion","choices":[]}`)},
 	}
 	done := getBatch(t, h, created.ID)
 	if done.Status != batch.StatusCancelled || done.CancelledAt == 0 || done.OutputFileID == "" {
 		t.Fatalf("cancelled: %+v", done)
+	}
+}
+
+func TestClaudeBatchRetrieveLiveCounts(t *testing.T) {
+	h, fr := newClaudeBatchGateway(t)
+	rec := createClaudeBatch(t, h, claudeBatchLine, batch.EndpointChatCompletions)
+	var created batch.PublicBatch
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	fr.status = schemas.BatchStatusInProgress
+	fr.counts = schemas.BatchRequestCounts{Total: 2, Completed: 1, Failed: 0}
+	got := getBatch(t, h, created.ID)
+	if got.Status != batch.StatusInProgress {
+		t.Fatalf("still running: %+v", got)
+	}
+	if got.RequestCounts.Completed != 1 || got.RequestCounts.Failed != 0 {
+		t.Fatalf("live request_counts: %+v", got.RequestCounts)
 	}
 }
 

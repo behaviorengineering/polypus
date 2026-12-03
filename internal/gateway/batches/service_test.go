@@ -39,6 +39,7 @@ type fakeSubmitter struct {
 	// cancelCtxErr and cancelHasDeadline record the ctx of the last Cancel.
 	cancelCtxErr      error
 	cancelHasDeadline bool
+	pollErr           error
 }
 
 func (f *fakeSubmitter) Validate(Job) error { return nil }
@@ -57,7 +58,12 @@ func (f *fakeSubmitter) Submit(_ context.Context, _ Job, meta *batch.Meta) error
 	return nil
 }
 
-func (f *fakeSubmitter) Poll(context.Context, batch.Meta) (Poll, error) { return f.poll, nil }
+func (f *fakeSubmitter) Poll(context.Context, batch.Meta) (Poll, error) {
+	if f.pollErr != nil {
+		return Poll{}, f.pollErr
+	}
+	return f.poll, nil
+}
 
 func (f *fakeSubmitter) Cancel(ctx context.Context, _ batch.Meta) error {
 	f.cancels++
@@ -122,7 +128,7 @@ func TestCreateRecordsAFailedSubmit(t *testing.T) {
 
 func TestCreateThenFinishWritesOutput(t *testing.T) {
 	now := time.Unix(1_000, 0)
-	sub := &fakeSubmitter{poll: Poll{State: PollRunning}}
+	sub := &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}
 	svc, _ := newTestService(t, sub, &now)
 	meta, err := svc.Create(context.Background(), createRequest())
 	if err != nil || meta.Status != batch.StatusInProgress || meta.UpstreamBatchID != "up_1" {
@@ -131,7 +137,7 @@ func TestCreateThenFinishWritesOutput(t *testing.T) {
 	if meta, err = svc.Refresh(context.Background(), batchBackend, meta); err != nil || meta.Status != batch.StatusInProgress {
 		t.Fatalf("running: %+v %v", meta, err)
 	}
-	sub.poll = Poll{State: PollDone, Lines: []batch.LineResult{
+	sub.poll = Poll{Status: batch.StatusCompleted, Lines: []batch.LineResult{
 		{CustomID: "a", Body: []byte(`{"object":"chat.completion"}`)},
 		{CustomID: "b", ErrCode: "errored", ErrMessage: "boom"},
 	}}
@@ -143,7 +149,7 @@ func TestCreateThenFinishWritesOutput(t *testing.T) {
 
 func TestRefreshExpiresAPastWindow(t *testing.T) {
 	now := time.Unix(1_000, 0)
-	svc, _ := newTestService(t, &fakeSubmitter{poll: Poll{State: PollRunning}}, &now)
+	svc, _ := newTestService(t, &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}, &now)
 	meta, err := svc.Create(context.Background(), createRequest())
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +162,7 @@ func TestRefreshExpiresAPastWindow(t *testing.T) {
 
 func TestCancelledBatchFinishesCancelledWithItsLines(t *testing.T) {
 	now := time.Unix(1_000, 0)
-	sub := &fakeSubmitter{poll: Poll{State: PollRunning}}
+	sub := &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}
 	svc, _ := newTestService(t, sub, &now)
 	meta, err := svc.Create(context.Background(), createRequest())
 	if err != nil {
@@ -165,7 +171,7 @@ func TestCancelledBatchFinishesCancelledWithItsLines(t *testing.T) {
 	if meta, err = svc.Cancel(context.Background(), batchBackend, meta); err != nil || meta.Status != batch.StatusCancelling || sub.cancels != 1 {
 		t.Fatalf("cancel: %+v %v", meta, err)
 	}
-	sub.poll = Poll{State: PollDone, Lines: []batch.LineResult{{CustomID: "a", Body: []byte(`{}`)}}}
+	sub.poll = Poll{Status: batch.StatusCompleted, Lines: []batch.LineResult{{CustomID: "a", Body: []byte(`{}`)}}}
 	if meta, err = svc.Refresh(context.Background(), batchBackend, meta); err != nil || meta.Status != batch.StatusCancelled || meta.RequestCounts.Completed != 1 {
 		t.Fatalf("a cancelling batch ends cancelled with the finished lines: %+v %v", meta, err)
 	}
@@ -182,7 +188,7 @@ func TestCancelSavesCancellingAfterTheClientLeaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sub := &fakeSubmitter{poll: Poll{State: PollRunning}}
+	sub := &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}
 	svc, err := Config{
 		Store:     store,
 		Breakers:  upstream.NewBoard(),
@@ -271,7 +277,7 @@ func TestCreateKeepsTheSubmitErrorWhenTheSaveFails(t *testing.T) {
 
 func TestRefreshRejectsAPollWithNoState(t *testing.T) {
 	now := time.Unix(1_000, 0)
-	sub := &fakeSubmitter{poll: Poll{State: PollRunning}}
+	sub := &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}
 	svc, _ := newTestService(t, sub, &now)
 	meta, err := svc.Create(context.Background(), createRequest())
 	if err != nil {
@@ -293,7 +299,7 @@ func TestRefreshAndCancelStartSpans(t *testing.T) {
 		_ = tp.Shutdown(context.Background())
 	})
 	now := time.Unix(1_000, 0)
-	sub := &fakeSubmitter{poll: Poll{State: PollRunning}}
+	sub := &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}
 	svc, _ := newTestService(t, sub, &now)
 	meta, err := svc.Create(context.Background(), createRequest())
 	if err != nil {
@@ -342,7 +348,7 @@ func expiredBatch(t *testing.T, store *batch.DiskStore, now time.Time, upstreamI
 
 func TestRefreshExpiredCancelsUpstream(t *testing.T) {
 	now := time.Unix(100_000, 0)
-	sub := &fakeSubmitter{poll: Poll{State: PollRunning}}
+	sub := &fakeSubmitter{poll: Poll{Status: batch.StatusInProgress}}
 	svc, store, logs := newTestServiceWithLogs(t, sub, &now)
 	meta, err := svc.Refresh(t.Context(), batchBackend, expiredBatch(t, store, now, "up_1"))
 	if err != nil || meta.Status != batch.StatusExpired {

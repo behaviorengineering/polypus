@@ -22,6 +22,10 @@ const (
 	ServiceHyperDX    = "hyperdx"
 )
 
+// VolumeHyperDXClickHouse is the compose volume for ClickHouse tables.
+// Compose names it <project>_hyperdx_ch_data on the host.
+const VolumeHyperDXClickHouse = "hyperdx_ch_data"
+
 // composeFileName is the stack's compose file, written into each environment's folder.
 const composeFileName = "docker-compose.deploy.yml"
 

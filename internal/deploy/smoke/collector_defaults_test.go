@@ -23,11 +23,11 @@ func TestResolveCollectorOptionsRemotePolypusBase(t *testing.T) {
 	if out.HyperDXBaseURL != "https://polypus.example.ts.net:8080" {
 		t.Fatalf("HyperDXBaseURL = %q", out.HyperDXBaseURL)
 	}
-	if !out.SkipHyperDXVerify {
-		t.Fatal("expected SkipHyperDXVerify on remote gateway")
+	if out.SkipHyperDXVerify {
+		t.Fatal("remote HyperDX HTTP verify must stay on")
 	}
 	if !out.DisableHyperDXCH {
-		t.Fatal("expected clickhouse fallback disabled on remote gateway")
+		t.Fatal("expected clickhouse docker fallback disabled on remote gateway")
 	}
 	if got := os.Getenv("POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK"); got != "" {
 		t.Fatalf("process environment changed: POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK=%q", got)

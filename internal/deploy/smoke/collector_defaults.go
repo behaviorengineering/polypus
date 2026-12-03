@@ -21,10 +21,10 @@ const clickHouseFallbackEnv = "POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK"
 // PHOENIX_PORT (6006) and HyperDX on HYPERDX_PORT (8080). With no gateway named,
 // nothing is assumed and otelcol names what is unset.
 //
-// For a remote gateway it also turns the ClickHouse fallback off (DisableHyperDXCH),
-// unless the operator set POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK: the fallback runs
-// docker exec on this machine, where a remote gateway's HyperDX does not run. The
-// process environment is never changed.
+// For a remote gateway it turns the ClickHouse docker-exec fallback off
+// (DisableHyperDXCH), unless the operator set POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK:
+// that fallback runs docker exec on this machine, where a remote HyperDX does not.
+// HyperDX HTTP verify still runs. The process environment is never changed.
 func ResolveCollectorOptions(in CollectorOptions, gatewayURL string) CollectorOptions {
 	out := in
 	if strings.TrimSpace(gatewayURL) == "" {
@@ -70,10 +70,9 @@ func ResolveCollectorOptions(in CollectorOptions, gatewayURL string) CollectorOp
 		out.HyperDXBaseURL = observabilityHTTPBase(remoteHost, localPort("HYPERDX_PORT", "8080"))
 	}
 
-	if isRemote {
-		out.SkipHyperDXVerify = true
-	}
 	if isRemote && os.Getenv(clickHouseFallbackEnv) == "" {
+		// docker exec runs on this machine, where a remote HyperDX does not.
+		// HTTP verify still runs against HyperDXBaseURL.
 		out.DisableHyperDXCH = true
 	}
 	return out

@@ -10,12 +10,12 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// BatchPoll is the state of an upstream Claude Message Batch.
+// BatchPoll is the state of an upstream Message Batch retrieve.
 type BatchPoll struct {
-	// Ended is true once Anthropic has finished processing (succeeded, errored, cancelled or expired).
-	Ended bool
-	// Cancelling is true while a cancel requested upstream is still settling.
-	Cancelling bool
+	Status        schemas.BatchStatus
+	RequestCounts schemas.BatchRequestCounts
+	// ProcessingStatus is the raw Anthropic processing word when set.
+	ProcessingStatus string
 }
 
 // ClaudeBatches runs Anthropic Message Batches through a router client's Bifrost
@@ -100,7 +100,7 @@ func (c *Client) claudeBatchParams(bctx *schemas.BifrostContext, backendID, mode
 	return params, nil
 }
 
-// Status reports whether an upstream Message Batch has ended or is cancelling.
+// Status retrieves an upstream Message Batch and copies Bifrost status and request counts.
 func (b *ClaudeBatches) Status(ctx context.Context, backendID, batchID string) (BatchPoll, error) {
 	if b == nil || b.c == nil || b.c.bf == nil {
 		return BatchPoll{}, derrors.New(derrors.CodeNotReady, "router.ClaudeBatches.Status", "bifrost not configured")
@@ -121,9 +121,14 @@ func (b *ClaudeBatches) Status(ctx context.Context, backendID, batchID string) (
 	if resp == nil {
 		return BatchPoll{}, derrors.New(derrors.CodeUnavailable, "router.ClaudeBatches.Status", "empty batch response")
 	}
+	word := string(resp.Status)
+	if resp.ProcessingStatus != nil && *resp.ProcessingStatus != "" {
+		word = *resp.ProcessingStatus
+	}
 	return BatchPoll{
-		Ended:      resp.Status == schemas.BatchStatusEnded,
-		Cancelling: resp.Status == schemas.BatchStatusCancelling,
+		Status:           resp.Status,
+		RequestCounts:    resp.RequestCounts,
+		ProcessingStatus: word,
 	}, nil
 }
 

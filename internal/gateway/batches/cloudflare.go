@@ -60,13 +60,18 @@ func (s cloudflareSubmitter) Poll(ctx context.Context, meta batch.Meta) (Poll, e
 	}
 	switch poll.State {
 	case cloudflare.BatchPollCompleted:
-		return Poll{State: PollDone, Lines: cloudflareLines(meta.Endpoint, meta.PublicModel, s.now().Unix(), poll.Responses)}, nil
+		return Poll{
+			Status: batch.StatusCompleted,
+			Lines:  cloudflareLines(meta.Endpoint, meta.PublicModel, s.now().Unix(), poll.Responses),
+		}, nil
 	case cloudflare.BatchPollFailed:
-		return Poll{State: PollFailed}, nil
-	case cloudflare.BatchPollQueued, cloudflare.BatchPollRunning:
-		return Poll{State: PollRunning}, nil
+		return Poll{Status: batch.StatusFailed}, nil
+	case cloudflare.BatchPollQueued:
+		return Poll{Status: batch.StatusInProgress, ProviderStatus: "queued"}, nil
+	case cloudflare.BatchPollRunning:
+		return Poll{Status: batch.StatusInProgress, ProviderStatus: "running"}, nil
 	default:
-		return Poll{State: PollRunning}, nil
+		return Poll{}, derrors.New(derrors.CodeUnavailable, opCloudflare, "unexpected batch poll state")
 	}
 }
 

@@ -332,7 +332,7 @@ func (c sharedConfig) createShared() (*gatewayHandler, error) {
 // batchSubmitters picks the batch submitter for a backend.
 type batchSubmitters struct {
 	// claude is the Anthropic Message Batches surface; nil without a Bifrost router.
-	claude  batches.ClaudeBatches
+	claude  batches.BifrostBatches
 	clients backendClients
 	// clock is the gateway's job clock.
 	clock func() time.Time
@@ -345,7 +345,7 @@ func (s batchSubmitters) submitter(b config.BackendDef) (batches.Submitter, erro
 			return nil, derrors.New(derrors.CodeNotReady, "gateway.batchSubmitter", "claude batches need the bifrost router").
 				With("backend", b.ID)
 		}
-		return batches.NewClaudeSubmitter(s.claude, b), nil
+		return batches.NewBifrostSubmitter(s.claude, b), nil
 	case b.IsOpenRouter():
 		return batches.NewOpenRouterSubmitter(func() (*openrouter.Client, error) { return s.clients.openRouterClient(b) }), nil
 	case b.IsCloudflareExtension():

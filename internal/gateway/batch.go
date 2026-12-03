@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/behaviorengineering/polypus/internal/batch"
 	"github.com/behaviorengineering/polypus/internal/config"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
@@ -171,6 +174,7 @@ func (h batchesHandler) serveBatchRetrieve(w http.ResponseWriter, r *http.Reques
 	updated, err := h.batches.Refresh(ctx, backend, meta)
 	if err != nil {
 		if isBatchRefreshMiss(err) {
+			trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("polypus.batch.poll_miss", true))
 			h.log.Warn("polypus: batch refresh failed; returning last-known", "batch_id", meta.ID, "err", err)
 			h.writeJSON(w, http.StatusOK, meta.Public())
 			return

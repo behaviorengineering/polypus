@@ -15,6 +15,7 @@ const (
 	batchesPkg   = modulePath + "/internal/gateway/batches"
 	gatewayTree  = modulePath + "/internal/gateway"
 	batchLeafDir = "internal/batch"
+	bifrostMod   = "github.com/maximhq/bifrost"
 )
 
 // TestBatchesStaysInsideTheGateway keeps the batch lifecycle a gateway feature:
@@ -39,6 +40,9 @@ func TestBatchesStaysInsideTheGateway(t *testing.T) {
 			}
 			if inLeaf && (ipath == gatewayTree || strings.HasPrefix(ipath, gatewayTree+"/")) {
 				t.Errorf("%s imports %s; internal/batch must stay a leaf", rel, ipath)
+			}
+			if inLeaf && (ipath == bifrostMod || strings.HasPrefix(ipath, bifrostMod+"/")) {
+				t.Errorf("%s imports %s; internal/batch must not import bifrost", rel, ipath)
 			}
 		}
 	}

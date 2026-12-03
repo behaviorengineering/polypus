@@ -217,6 +217,7 @@ func TestSubcommandHelpShowsRealFlags(t *testing.T) {
 		{[]string{"switchyard-render", "--help"}, []string{"--out", "--dry-run"}},
 		{[]string{"secret", "set", "--help"}, []string{"--stdin", "--dry-run"}},
 		{[]string{"admin-key", "generate", "--help"}, []string{"--name", "--yes", "--dry-run", "--json"}},
+		{[]string{"deploy", "run", "--help"}, []string{"--recreate-hyperdx-clickhouse", "--dry-run"}},
 	} {
 		code, out, errOut := captureRun(tc.args)
 		for _, w := range tc.want {
