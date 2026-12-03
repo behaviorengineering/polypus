@@ -43,7 +43,30 @@ func TestLandingPageHTML(t *testing.T) {
 	if strings.Contains(body, `href="http://127.0.0.1:4317"`) || strings.Contains(body, `href="http://127.0.0.1:4318"`) {
 		t.Fatalf("OTLP endpoints must be notes, not links, body:\n%s", body)
 	}
+	for _, forbid := range []string{
+		`tab-overview`,
+		`tab-graphs`,
+		`href="#graphs"`,
+		`role="tablist"`,
+		`panel-graphs`,
+	} {
+		if strings.Contains(body, forbid) {
+			t.Fatalf("body must not contain %q", forbid)
+		}
+	}
 	for _, want := range []string{
+		`id="graph-grid"`,
+		`id="graphs"`,
+		`class="graph-catalog"`,
+		`graph-concern-lead`,
+		`graph-desc`,
+		`loadGraphs`,
+		`function initCharts`,
+		`chartPending.push`,
+		`window.addEventListener('resize'`,
+		`minmax(420px, 1fr)`,
+		`graph-chart { width: 100%; height: 280px`,
+		`concernOrder`,
 		`class="layout"`,
 		`class="col col-models"`,
 		`class="col col-ops"`,
@@ -83,6 +106,16 @@ func TestLandingPageHTML(t *testing.T) {
 	if iBanner < 0 || iAllow < 0 || iDivider < 0 || iModels < 0 || iOps < 0 ||
 		iBanner >= iAllow || iAllow >= iDivider || iDivider >= iModels || iModels >= iOps {
 		t.Fatalf("banner and allow form should sit above the divider, then models and ops columns:\n%s", body)
+	}
+	iAppend := strings.Index(body, "catalog.appendChild(section)")
+	iInit := strings.Index(body, "initCharts();")
+	if iAppend < 0 || iInit < 0 || iInit <= iAppend {
+		t.Fatalf("initCharts must run after catalog.appendChild(section)")
+	}
+	renderStart := strings.Index(body, "function renderCard")
+	renderEnd := strings.Index(body, "function initCharts")
+	if renderStart < 0 || renderEnd < 0 || strings.Contains(body[renderStart:renderEnd], "echarts.init") {
+		t.Fatalf("renderCard must not call echarts.init")
 	}
 }
 

@@ -165,7 +165,7 @@ tasks:
     desc: Integration smoke gateway landing
     summary: "Runs go test -tags=integration against hermetic mocks in internal/smoke/integration (15m timeout). The gateway landing page."
     cmds:
-      - go test -tags=integration -count=1 -timeout 15m {{.INTEGRATION_PKG}} -run '^TestGatewayLanding$'
+      - go test -tags=integration -count=1 -timeout 15m {{.INTEGRATION_PKG}} -run '^TestGatewayLanding'
 
   smoke-batch:
     desc: Integration smoke batch

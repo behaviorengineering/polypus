@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/behaviorengineering/polypus/internal/config"
+	"github.com/behaviorengineering/polypus/internal/rollup"
 
 	"github.com/behaviorengineering/polypus/internal/smoke"
 )
@@ -29,8 +30,9 @@ const modulePath = "github.com/behaviorengineering/polypus"
 
 // Options configures harness startup.
 type Options struct {
-	Live bool
-	Mode Mode
+	Live       bool
+	Mode       Mode
+	SeedRollup bool
 }
 
 type childEnvConfig struct {
@@ -129,6 +131,12 @@ func startHarness(opts Options) (*Harness, error) {
 	default:
 		h.Stop()
 		return nil, fmt.Errorf("integration: unknown mode %d", opts.Mode)
+	}
+	if opts.SeedRollup {
+		if err := h.seedRollupDemo(); err != nil {
+			h.Stop()
+			return nil, err
+		}
 	}
 
 	bin := filepath.Join(tmpRoot, "polypus")
@@ -237,6 +245,21 @@ func (h *Harness) setupLive() error {
 	return h.prepareChildEnv(configPath)
 }
 
+func (h *Harness) seedRollupDemo() error {
+	home := filepath.Join(h.tmpRoot, "home")
+	stateDir := filepath.Join(home, ".local", "state", "polypus")
+	path := filepath.Join(stateDir, config.RollupDBFile)
+	if err := os.MkdirAll(stateDir, 0o750); err != nil {
+		return fmt.Errorf("rollup state dir: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := (rollup.SeedConfig{Path: path, Days: 7}).Seed(ctx); err != nil {
+		return fmt.Errorf("rollup seed: %w", err)
+	}
+	return nil
+}
+
 func (h *Harness) prepareChildEnv(configPath string) error {
 	home := filepath.Join(h.tmpRoot, "home")
 	for _, sub := range []string{"batch"} {
@@ -246,6 +269,9 @@ func (h *Harness) prepareChildEnv(configPath string) error {
 	}
 	if err := os.MkdirAll(home, 0o750); err != nil {
 		return err
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".local", "state", "polypus"), 0o750); err != nil {
+		return fmt.Errorf("state dir: %w", err)
 	}
 	h.childEnv = childEnv(configPath, h.tmpRoot, home, h.envCfg)
 	return nil

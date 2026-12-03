@@ -15,16 +15,32 @@ import (
 )
 
 func TestGraphsJSONListsCatalogCards(t *testing.T) {
-	day := time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)
+	payload := decodeGraphsPayload(t, seededGraphsStore(t))
+	if len(payload.Cards) != len(catalogTitles) {
+		t.Fatalf("cards %d want %d", len(payload.Cards), len(catalogTitles))
+	}
+	if !assertGraphsCatalogCards(t, payload.Cards) {
+		t.Fatal("missing mix card")
+	}
+}
+
+func seededGraphsStore(t *testing.T) *rollup.Store {
+	t.Helper()
+	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	path := filepath.Join(t.TempDir(), "rollup.sqlite")
-	store, err := rollup.Config{Path: path, Clock: func() time.Time { return day }}.CreateStore()
+	if err := (rollup.SeedConfig{Path: path, Days: 7, Start: start}).Seed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	store, err := rollup.Config{Path: path, Clock: func() time.Time { return start.AddDate(0, 0, 6) }}.CreateStore()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	store.RecordMix(rollup.MixCheap)
-	store.Flush(context.Background())
+	return store
+}
 
+func decodeGraphsPayload(t *testing.T, store *rollup.Store) graphsPayload {
+	t.Helper()
 	g := &gatewayHandler{rollup: store}
 	req := httptest.NewRequest(http.MethodGet, pathOpsGraphs, nil)
 	rec := httptest.NewRecorder()
@@ -36,27 +52,56 @@ func TestGraphsJSONListsCatalogCards(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
 		t.Fatal(err)
 	}
-	if len(payload.Cards) != len(catalogTitles) {
-		t.Fatalf("cards %d want %d", len(payload.Cards), len(catalogTitles))
+	return payload
+}
+
+func assertGraphsCatalogCards(t *testing.T, cards []graphCard) (foundMix bool) {
+	t.Helper()
+	validConcerns := map[string]bool{
+		concernPhoenixMetrics:   true,
+		concernWork:             true,
+		concernBehaviorEngineer: true,
+		concernHome:             true,
+		concernApps:             true,
 	}
-	foundMix := false
-	for _, c := range payload.Cards {
-		if c.Title == "Cheap vs strong mix over time" {
-			foundMix = true
-			if c.Status != graphStatusLongTerm || len(c.Series) < 2 {
-				t.Fatalf("mix card %+v", c)
+	for _, c := range cards {
+		if c.Concern == "" || !validConcerns[c.Concern] {
+			t.Fatalf("card %q missing or invalid concern %q", c.Title, c.Concern)
+		}
+		if c.Description == "" {
+			t.Fatalf("card %q missing description", c.Title)
+		}
+		switch c.Title {
+		case "Cheap vs strong mix over time":
+			foundMix = assertMixGraphCard(t, c)
+		case "Allowance remaining":
+			if c.Status != graphStatusEmpty {
+				t.Fatalf("allowance %+v", c)
+			}
+		case "Keys off devices":
+			if c.Status != graphStatusNotAChart {
+				t.Fatalf("keys %+v", c)
 			}
 		}
-		if c.Title == "Allowance remaining" && c.Status != graphStatusEmpty {
-			t.Fatalf("allowance %+v", c)
-		}
-		if c.Title == "Keys off devices" && c.Status != graphStatusNotAChart {
-			t.Fatalf("keys %+v", c)
-		}
 	}
-	if !foundMix {
-		t.Fatal("missing mix card")
+	return foundMix
+}
+
+func assertMixGraphCard(t *testing.T, c graphCard) bool {
+	t.Helper()
+	if c.Concern != concernWork {
+		t.Fatalf("mix concern %+v", c)
 	}
+	if c.Status != graphStatusLongTerm || len(c.Series) < 2 {
+		t.Fatalf("mix card %+v", c)
+	}
+	if len(c.Series[0].Points) != 7 || len(c.Series[1].Points) != 7 {
+		t.Fatalf("mix series points %+v", c.Series)
+	}
+	if c.Series[0].Points[0].Y == 0 || c.Series[1].Points[0].Y == 0 {
+		t.Fatalf("mix zero y %+v", c.Series)
+	}
+	return true
 }
 
 func TestCatalogTitlesMatchObservabilityDoc(t *testing.T) {
