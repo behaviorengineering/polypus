@@ -6,15 +6,15 @@ Polypus is a small gateway that runs in Docker on your own computer and speaks t
 
 - Phoenix and HyperDX run beside the gateway and trace every call, so when an agent behaves oddly you can read what it actually sent and got back.
 - Your tools always call the same address, so trying a different model means one change in Polypus rather than one in every app.
-- Polypus keeps your OpenRouter key in your operating system's keyring, so none of your tools ever sees it.
+- Polypus keeps your OpenRouter key in your **operating system's keyring**, so none of your tools ever sees it.
 - The gateway joins your Tailscale network (the private network between your own devices) and opens nothing to the internet.
 
 ## Have four things ready before you start
 
-1. Docker running, through Docker Desktop, OrbStack or Colima on a Mac, or Docker Desktop on Windows.
-2. Tailscale signed in to your own tailnet, with MagicDNS and HTTPS certificates turned on under DNS in the Tailscale admin console.
-3. A Tailscale auth key from Settings, then Keys, with Ephemeral left off, which Polypus uses once to join your tailnet as its own device.
-4. An OpenRouter API key from OpenRouter's Keys page, with a **credit limit** so a looping agent stops at that amount instead of spending your whole balance.
+1. Docker running (Desktop, OrbStack or Colima on a Mac, Desktop on Windows), so the stack can run as **containers**.
+2. Tailscale signed in, with MagicDNS and HTTPS certificates on under DNS, so the gateway can serve **https://** on your tailnet.
+3. A Tailscale auth key from Settings, then Keys, with Ephemeral left off, so the gateway can **join your tailnet** as its own device.
+4. An OpenRouter API key with a credit limit, so a looping agent hits a **circuit breaker**.
 
 Keep the OpenRouter key to hand, because you type it into your own terminal during the setup. The agent also checks for Go 1.27 or newer, which installs the `polypus` command, and tells you if anything is missing.
 
@@ -52,7 +52,9 @@ You pick a short name for your setup, such as `laptop`, and Polypus joins your t
 | Chat model | `router/turno`, a chat route that goes to Claude Sonnet |
 | Traces | Phoenix at `https://polypus-<name>.<tailnet>:6006` and HyperDX at `https://polypus-<name>.<tailnet>:8080` |
 
-When someone else's device is on your tailnet, ask the agent to lock the gateway with a client key, as [the setup guide](setup.md#lock-the-gateway-if-others-share-your-tailnet) describes.
+The same host without `/v1` is the **gateway page**. Open it in a browser to allow a model, follow the links to Phoenix and HyperDX, and read graphs of spend and mix on that page.
+
+When someone else's device is on your tailnet, ask the agent to lock the gateway with a **client key**, as [the setup guide](setup.md#lock-the-gateway-if-others-share-your-tailnet) describes.
 
 ## The setup guide covers the same steps by hand
 

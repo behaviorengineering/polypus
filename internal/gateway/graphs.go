@@ -20,6 +20,14 @@ const (
 )
 
 const (
+	concernPhoenixMetrics   = "phoenix-metrics"
+	concernWork             = "work"
+	concernBehaviorEngineer = "behavior-engineer"
+	concernHome             = "home"
+	concernApps             = "apps"
+)
+
+const (
 	pathOpsGraphs = landing.HrefOpsGraphs
 	pathEchartsJS = landing.EchartsPath
 )
@@ -35,51 +43,68 @@ type graphSeries struct {
 }
 
 type graphCard struct {
-	ID       string        `json:"id"`
-	Title    string        `json:"title"`
-	Status   string        `json:"status"`
-	PollHref string        `json:"poll_href,omitempty"`
-	Message  string        `json:"message,omitempty"`
-	Series   []graphSeries `json:"series,omitempty"`
+	ID          string        `json:"id"`
+	Title       string        `json:"title"`
+	Description string        `json:"description,omitempty"`
+	Concern     string        `json:"concern"`
+	Status      string        `json:"status"`
+	PollHref    string        `json:"poll_href,omitempty"`
+	Message     string        `json:"message,omitempty"`
+	Series      []graphSeries `json:"series,omitempty"`
 }
 
 type graphsPayload struct {
 	Cards []graphCard `json:"cards"`
 }
 
-// catalogTitles is the union of graph row titles in docs/observability-graphs.md.
-var catalogTitles = []string{
-	"Traces over time",
-	"Trace latency percentiles",
-	"Cost in USD, top models by cost or tokens",
-	"Token usage (prompt, completion, cache, reasoning)",
-	"LLM span counts and LLM errors over time",
-	"Tool spans and tool span errors",
-	"Span, trace, session annotation scores",
-	"Cheap vs strong mix over time",
-	"Spend on a real trajectory",
-	"Allowance remaining",
-	"Escalation or classifier fail-open",
-	"429 throttle vs 503 breaker",
-	"Breaker board",
-	"Failures by layer over time",
-	"Hop latency of the leaf",
-	"Interventions (reasoning merge, SSE drop)",
-	"Stream rewrite or drop rate",
-	"CHAIN inventory noise vs LLM inference",
-	"Failure dump",
-	"One address reachable",
-	"Backends up",
-	"Home-lab spend",
-	"Traffic per device or per app",
-	"Keys off devices",
-	"End-to-end trace join",
-	"Client TOOL or AGENT next to gateway LLM",
-	"Client retries on 503 or 429",
-	"Time to first token",
-	"Batch jobs",
-	"Speech, embeddings, SystemOne volume",
+type catalogRow struct {
+	Title       string
+	Concern     string
+	Description string
 }
+
+// catalogRows is the union of graph row titles in docs/observability-graphs.md.
+var catalogRows = []catalogRow{
+	{Title: "Traces over time", Concern: concernPhoenixMetrics, Description: "Total inference traces and spans captured across all applications."},
+	{Title: "Trace latency percentiles", Concern: concernPhoenixMetrics, Description: "p50, p90, and p99 response times for requests hitting the gateway."},
+	{Title: "Cost in USD, top models by cost or tokens", Concern: concernPhoenixMetrics, Description: "Estimated cost breakdown by downstream model based on token counts."},
+	{Title: "Token usage (prompt, completion, cache, reasoning)", Concern: concernPhoenixMetrics, Description: "Volume of prompt, completion, cache, and reasoning tokens processed."},
+	{Title: "LLM span counts and LLM errors over time", Concern: concernPhoenixMetrics, Description: "Count of model invocations and error responses across chat and routing."},
+	{Title: "Tool spans and tool span errors", Concern: concernPhoenixMetrics, Description: "Function and tool execution spans emitted by downstream client apps."},
+	{Title: "Span, trace, session annotation scores", Concern: concernPhoenixMetrics, Description: "Human and automated evaluation scores recorded on traces in Phoenix."},
+	{Title: "Cheap vs strong mix over time", Concern: concernWork, Description: "Ratio of easy turns on cheap models versus hard turns escalated to strong models."},
+	{Title: "Spend on a real trajectory", Concern: concernWork, Description: "Actual token and USD cost accumulated during multi-turn agent runs."},
+	{Title: "Allowance remaining", Concern: concernWork, Description: "Estimated budget remaining against periodic organizational usage limits."},
+	{Title: "Escalation or classifier fail-open", Concern: concernWork, Description: "Rate at which routing classifiers fail open or latch onto strong models."},
+	{Title: "429 throttle vs 503 breaker", Concern: concernWork, Description: "Provider rate limits versus proactive gateway circuit breaker trips."},
+	{Title: "Breaker board", Concern: concernWork, Description: "Live operational status and failure rate for all upstream provider endpoints."},
+	{Title: "Failures by layer over time", Concern: concernBehaviorEngineer, Description: "Where errors occurred: cloudflare, breaker, switchyard, or leaf models."},
+	{Title: "Hop latency of the leaf", Concern: concernBehaviorEngineer, Description: "Time spent waiting on the final provider model to generate tokens."},
+	{Title: "Interventions (reasoning merge, SSE drop)", Concern: concernBehaviorEngineer, Description: "Gateway interventions such as reasoning token merging or malformed SSE drops."},
+	{Title: "Stream rewrite or drop rate", Concern: concernBehaviorEngineer, Description: "Frequency of real-time stream chunk rewrites or dropped usage blocks."},
+	{Title: "CHAIN inventory noise vs LLM inference", Concern: concernBehaviorEngineer, Description: "Background client polling overhead compared to actual inference traffic."},
+	{Title: "Failure dump", Concern: concernBehaviorEngineer, Description: "Durable debug snapshots recorded on disk for failed inference traces."},
+	{Title: "One address reachable", Concern: concernHome, Description: "Liveness of the unified gateway endpoint on your Tailscale network."},
+	{Title: "Backends up", Concern: concernHome, Description: "Health check probes across local and remote model provider backends."},
+	{Title: "Home-lab spend", Concern: concernHome, Description: "Combined model usage cost across all personal devices and automations."},
+	{Title: "Traffic per device or per app", Concern: concernHome, Description: "Request volume segmented by client application or registered device."},
+	{Title: "Keys off devices", Concern: concernHome, Description: "Confirms provider credentials remain secured in the host OS keyring."},
+	{Title: "End-to-end trace join", Concern: concernApps, Description: "Trace continuity when calling apps forward standard W3C traceparent headers."},
+	{Title: "Client TOOL or AGENT next to gateway LLM", Concern: concernApps, Description: "Alignment of agent tool executions alongside gateway LLM spans."},
+	{Title: "Client retries on 503 or 429", Concern: concernApps, Description: "Downstream app retry frequency following gateway or upstream rate limits."},
+	{Title: "Time to first token", Concern: concernApps, Description: "Elapsed time before the first streaming response chunk reaches the caller."},
+	{Title: "Batch jobs", Concern: concernApps, Description: "Batch completion job creation, status refreshes, and cancellation volume."},
+	{Title: "Speech, embeddings, SystemOne volume", Concern: concernApps, Description: "Request traffic across audio, embedding, and decider API surfaces."},
+}
+
+// catalogTitles is derived from catalogRows for doc cross-check tests.
+var catalogTitles = func() []string {
+	out := make([]string, len(catalogRows))
+	for i, row := range catalogRows {
+		out[i] = row.Title
+	}
+	return out
+}()
 
 func (g *gatewayHandler) serveGraphs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -108,14 +133,14 @@ func (g *gatewayHandler) serveGraphs(w http.ResponseWriter, r *http.Request) {
 }
 
 func buildCatalogCards(days []rollup.DaySnapshot) []graphCard {
-	out := make([]graphCard, 0, len(catalogTitles))
-	for _, title := range catalogTitles {
-		out = append(out, cardForTitle(title, days))
+	out := make([]graphCard, 0, len(catalogRows))
+	for _, row := range catalogRows {
+		out = append(out, cardForTitle(row.Title, row.Concern, row.Description, days))
 	}
 	return out
 }
 
-func cardForTitle(title string, days []rollup.DaySnapshot) graphCard {
+func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot) graphCard {
 	id := strings.ToLower(strings.ReplaceAll(title, " ", "-"))
 	id = strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
@@ -123,67 +148,72 @@ func cardForTitle(title string, days []rollup.DaySnapshot) graphCard {
 		}
 		return '-'
 	}, id)
+	setMeta := func(c graphCard) graphCard {
+		c.Concern = concern
+		c.Description = desc
+		return c
+	}
 	switch title {
 	case "Allowance remaining", "Traffic per device or per app":
-		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "no-signal: nothing recorded in the gateway yet"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "no-signal: nothing recorded in the gateway yet"})
 	case "Keys off devices":
-		return graphCard{ID: id, Title: title, Status: graphStatusNotAChart, Message: "Deploy and keyring setup success"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusNotAChart, Message: "Deploy and keyring setup success"})
 	case "Tool spans and tool span errors", "Span, trace, session annotation scores",
 		"End-to-end trace join", "Client TOOL or AGENT next to gateway LLM",
 		"Client retries on 503 or 429", "Time to first token":
-		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"})
 	case "One address reachable":
-		return graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health"})
 	case "Backends up":
-		return graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health/backends"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health/backends"})
 	case "Breaker board":
-		return graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health/upstreams"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health/upstreams"})
 	case "Failure dump":
-		return graphCard{ID: id, Title: title, Status: graphStatusLive, Message: "GET /debug/failures/<trace_id>"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, Message: "GET /debug/failures/<trace_id>"})
 	case "Interventions (reasoning merge, SSE drop)", "Stream rewrite or drop rate",
 		"CHAIN inventory noise vs LLM inference", "Batch jobs", "Speech, embeddings, SystemOne volume",
 		"Trace latency percentiles":
-		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only (Phoenix/HyperDX)"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only (Phoenix/HyperDX)"})
 	case "Cheap vs strong mix over time":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "cheap", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.CheapCount) })},
 			graphSeries{Name: "strong", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.StrongCount) })},
-		)
+		))
 	case "Spend on a real trajectory", "Home-lab spend", "Token usage (prompt, completion, cache, reasoning)":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "tokens", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.TokenTotal) })},
-		)
+		))
 	case "Escalation or classifier fail-open":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "fail_open", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.FailOpenTotal) })},
-		)
+		))
 	case "Failures by layer over time", "429 throttle vs 503 breaker":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "cloudflare", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.FailCloudflare) })},
 			graphSeries{Name: "polypus_breaker", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.FailPolypusBrk) })},
 			graphSeries{Name: "switchyard", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.FailSwitchyard) })},
 			graphSeries{Name: "leaf", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.FailLeaf) })},
-		)
+		))
 	case "Hop latency of the leaf":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "max_ms", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 {
 				if d.HopCount == 0 {
 					return 0
 				}
 				return float64(d.HopMaxMs)
 			})},
-		)
+		))
 	case "Traces over time", "LLM span counts and LLM errors over time":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "traces", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.TraceCount) })},
 			graphSeries{Name: "llm_errors", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.LLMErrorCount) })},
-		)
+		))
 	case "Cost in USD, top models by cost or tokens":
-		return longTermCard(id, title, days,
+		return setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "tokens", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.TokenTotal) })},
-		)
+		))
 	default:
-		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "No rollup series for this row yet"}
+		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "No rollup series for this row yet"})
 	}
 }
 

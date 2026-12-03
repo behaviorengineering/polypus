@@ -1,0 +1,53 @@
+# Feature guide. Each frame is a real command or config from docs/, plus one
+# sentence about what the reader can do after seeing it.
+title: Run one step
+lead: >-
+  Each step is a command or a config from the docs. The line under it is what
+  you can do after you see it.
+frames:
+  - title: One address
+    lang: bash
+    sample: |
+      curl https://polypus-laptop.tail1234.ts.net/v1/chat/completions \
+        -H "Authorization: Bearer $POLYPUS_API_KEY" \
+        -H "Content-Type: application/json" \
+        -d '{"model": "router/turno",
+             "messages": [{"role": "user", "content": "Hello"}]}'
+    so: >-
+      Local and remote models share that address, so you compose the one that
+      fits the job without rewriting the apps.
+  - title: Cheap or strong
+    lang: toml
+    sample: |
+      [routes.agent]
+      id = "agent"
+      type = "llm_classifier"
+      mode = "escalation"
+      weak_target = "weak"
+      strong_target = "strong"
+    so: >-
+      An easy turn stays on the cheap model and a hard turn goes to the strong
+      one.
+  - title: Where it broke
+    lang: text
+    sample: |
+      GET /debug/failures/<trace id>
+      Phoenix   https://polypus-<name>.<tailnet>:6006
+      HyperDX   https://polypus-<name>.<tailnet>:8080
+    so: >-
+      When a composed behavior fails, you can see where the run went wrong and
+      fix it.
+  - title: Keys
+    lang: bash
+    sample: |
+      polypus deploy secret set OPENROUTER_API_KEY
+    so: >-
+      Those provider keys are not copied onto every app and every device.
+  - title: Your devices
+    lang: text
+    sample: |
+      Base URL  https://polypus-<name>.<tailnet>/v1
+      No host port is published.
+    so: >-
+      Your devices can share that one address, and the public internet cannot
+      reach it.
