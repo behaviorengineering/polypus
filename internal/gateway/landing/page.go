@@ -80,8 +80,9 @@ header.top .inner { display: flex; align-items: center; gap: 12px; max-width: 64
 .wordmark { display: flex; align-items: center; gap: 8px; color: #fff; font: 500 1.25rem/1 var(--heading); letter-spacing: -0.02em; }
 .wordmark svg { width: 24px; height: 24px; color: var(--brand); }
 .pill { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.78rem; }
-header.top .docs { margin-left: auto; color: var(--muted); font-size: 0.9rem; }
-header.top .docs:hover { color: #fff; }
+.top-links { margin-left: auto; display: flex; gap: 1rem; align-items: center; }
+.top-links a { color: var(--muted); font-size: 0.9rem; }
+.top-links a:hover { color: #fff; }
 main { max-width: 64rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
 .intro, .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 3rem; }
 .intro { align-items: center; }
@@ -132,12 +133,15 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
 <body>
 <header class="top"><div class="inner">
 <span class="wordmark">` + landingEyeSVG + `polypus</span><span class="pill">gateway</span>
-<a class="docs" href="` + landingDocsURL + `">Docs</a>
+<nav class="top-links" aria-label="Gateway">
+<a href="#graphs">Graphs</a>
+<a href="` + landingDocsURL + `">Docs</a>
+</nav>
 </div></header>
 <main>
 <nav class="tabs" role="tablist" aria-label="Gateway sections">
 <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
-<button type="button" class="tab" role="tab" id="tab-graphs" aria-controls="panel-graphs" aria-selected="false">Graphs</button>
+<button type="button" class="tab" role="tab" id="tab-graphs" aria-controls="graphs" aria-selected="false">Graphs</button>
 </nav>
 <div id="panel-overview" class="panel-overview active">
 <div class="intro">
@@ -178,7 +182,7 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
 </div>
 </div>
 </div>
-<div id="panel-graphs" class="panel-graphs" role="tabpanel" aria-labelledby="tab-graphs">
+<div id="graphs" class="panel-graphs" role="tabpanel" aria-labelledby="tab-graphs">
 <div id="graph-grid" class="graph-grid" aria-live="polite"></div>
 </div>
 </main>
@@ -212,7 +216,7 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
   var tabOverview = document.getElementById('tab-overview');
   var tabGraphs = document.getElementById('tab-graphs');
   var panelOverview = document.getElementById('panel-overview');
-  var panelGraphs = document.getElementById('panel-graphs');
+  var panelGraphs = document.getElementById('graphs');
   var grid = document.getElementById('graph-grid');
   if (!tabOverview || !tabGraphs || !panelOverview || !panelGraphs) return;
   function selectTab(which) {
@@ -221,10 +225,24 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
     tabGraphs.setAttribute('aria-selected', graphs ? 'true' : 'false');
     panelOverview.classList.toggle('active', !graphs);
     panelGraphs.classList.toggle('active', graphs);
-    if (graphs) loadGraphs();
+    if (graphs) {
+      if (location.hash !== '#graphs') {
+        history.replaceState(null, '', '#graphs');
+      }
+      loadGraphs();
+      return;
+    }
+    if (location.hash === '#graphs') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+  function applyHash() {
+    selectTab(location.hash === '#graphs' ? 'graphs' : 'overview');
   }
   tabOverview.addEventListener('click', function () { selectTab('overview'); });
   tabGraphs.addEventListener('click', function () { selectTab('graphs'); });
+  window.addEventListener('hashchange', applyHash);
+  applyHash();
   function loadGraphs() {
     if (!grid || grid.dataset.loaded === '1') return;
     grid.textContent = 'Loading…';

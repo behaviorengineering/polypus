@@ -64,6 +64,11 @@ func TestLandingPageHTML(t *testing.T) {
 		"grpc: http://127.0.0.1:4317",
 		"http: http://127.0.0.1:4318",
 		landing.BannerPath,
+		`class="top-links"`,
+		`href="#graphs"`,
+		`>Graphs</a>`,
+		`>Docs</a>`,
+		`id="tab-graphs"`,
 		`id="allow-form"`,
 		`name="backend"`,
 		`name="model"`,
@@ -75,14 +80,25 @@ func TestLandingPageHTML(t *testing.T) {
 			t.Fatalf("body missing %q:\n%s", want, body)
 		}
 	}
+	iLinks := strings.Index(body, `class="top-links"`)
+	iGraphs := strings.Index(body, `>Graphs</a>`)
+	iDocs := strings.Index(body, `>Docs</a>`)
 	iBanner := strings.Index(body, `class="banner"`)
 	iAllow := strings.Index(body, `id="allow-form"`)
 	iDivider := strings.Index(body, `class="divider"`)
 	iModels := strings.Index(body, `class="col col-models"`)
 	iOps := strings.Index(body, `class="col col-ops"`)
-	if iBanner < 0 || iAllow < 0 || iDivider < 0 || iModels < 0 || iOps < 0 ||
+	if iLinks < 0 || iGraphs < 0 || iDocs < 0 || iBanner < 0 || iAllow < 0 || iDivider < 0 || iModels < 0 || iOps < 0 ||
+		iLinks >= iGraphs || iGraphs >= iDocs || iDocs >= iBanner ||
 		iBanner >= iAllow || iAllow >= iDivider || iDivider >= iModels || iModels >= iOps {
-		t.Fatalf("banner and allow form should sit above the divider, then models and ops columns:\n%s", body)
+		t.Fatalf("header Graphs then Docs, then banner and allow form above the divider, then models and ops columns:\n%s", body)
+	}
+	header := body[iLinks:iDocs]
+	if !strings.Contains(header, `href="#graphs"`) {
+		t.Fatalf("header Graphs must open the graphs tab, header:\n%s", header)
+	}
+	if strings.Contains(header, ":6006") {
+		t.Fatalf("header must not link to Phoenix, header:\n%s", header)
 	}
 }
 
@@ -153,6 +169,17 @@ func TestLandingObservabilityUsesHostPorts(t *testing.T) {
 	}
 	if !strings.Contains(body, "http: https://polypus.example:4318") {
 		t.Fatalf("missing OTLP HTTP https scheme in note, body:\n%s", body)
+	}
+	iGraphs := strings.Index(body, `>Graphs</a>`)
+	if iGraphs < 0 {
+		t.Fatalf("missing header Graphs, body:\n%s", body)
+	}
+	header := body[strings.Index(body, `class="top-links"`):iGraphs]
+	if strings.Contains(header, ":6006") {
+		t.Fatalf("header must not link to Phoenix, header:\n%s", header)
+	}
+	if !strings.Contains(header, `href="#graphs"`) {
+		t.Fatalf("header Graphs must use #graphs, header:\n%s", header)
 	}
 }
 
