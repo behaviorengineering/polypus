@@ -118,9 +118,12 @@ footer.version-footer { max-width: 64rem; margin: 0 auto; padding: 1.25rem; bord
 footer.version-footer a { color: var(--muted); text-decoration: underline; }
 section.graphs { margin-top: 2rem; }
 .graph-catalog { display: flex; flex-direction: column; gap: 2.5rem; }
+.graph-concern h2 { margin: 0 0 0.35rem; }
+.graph-concern-lead { margin: 0 0 1.25rem; color: var(--muted); font-size: 0.88rem; max-width: 52rem; }
 .graph-concern .graph-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
-.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-height: 320px; display: flex; flex-direction: column; }
-.graph-card h3 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
+.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-height: 340px; display: flex; flex-direction: column; }
+.graph-card h3 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
+.graph-desc { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
 .graph-chart { width: 100%; height: 280px; flex: 1; min-height: 280px; }
 p.graph-note { color: var(--muted); font-size: 0.85rem; margin: 0; flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; }
 pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code); color: #d9cbe0;
@@ -206,11 +209,11 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   var catalog = document.getElementById('graph-grid');
   if (!catalog) return;
   var concernOrder = [
-    ['phoenix-metrics', 'Phoenix Metrics'],
-    ['work', 'Work'],
-    ['behavior-engineer', 'Behavior engineer'],
-    ['home', 'Home'],
-    ['apps', 'Apps that call Polypus']
+    ['phoenix-metrics', 'Phoenix Metrics', 'Canned project dashboards in Phoenix for traces, latency, token volume, and model costs.'],
+    ['work', 'Work', 'Track whether easy turns stay cheap, hard turns escalate to strong models, and token spend stays inside allowance.'],
+    ['behavior-engineer', 'Behavior engineer', 'Inspect composed model behaviors, hop latencies, stream rewrites, and failure dumps.'],
+    ['home', 'Home', 'Verify single-address reachability, backend availability, and key isolation across devices.'],
+    ['apps', 'Apps that call Polypus', 'End-to-end trace joins, client tool spans, retry behavior, and multimodal volumes from calling agents.']
   ];
   function hasSeriesPoints(card) {
     var list = card.series || [];
@@ -231,6 +234,12 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
     var h = document.createElement('h3');
     h.textContent = card.title || card.id;
     el.appendChild(h);
+    if (card.description) {
+      var desc = document.createElement('p');
+      desc.className = 'graph-desc';
+      desc.textContent = card.description;
+      el.appendChild(desc);
+    }
     if (card.status === 'not-a-chart' || card.status === 'empty') {
       appendNote(el, card.message || card.status);
       parent.appendChild(el);
@@ -322,6 +331,12 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
         var heading = document.createElement('h2');
         heading.textContent = pair[1];
         section.appendChild(heading);
+        if (pair[2]) {
+          var lead = document.createElement('p');
+          lead.className = 'graph-concern-lead';
+          lead.textContent = pair[2];
+          section.appendChild(lead);
+        }
         var grid = document.createElement('div');
         grid.className = 'graph-grid';
         cards.forEach(function (card) { renderCard(card, grid); });

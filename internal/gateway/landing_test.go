@@ -58,6 +58,8 @@ func TestLandingPageHTML(t *testing.T) {
 		`id="graph-grid"`,
 		`id="graphs"`,
 		`class="graph-catalog"`,
+		`graph-concern-lead`,
+		`graph-desc`,
 		`loadGraphs`,
 		`minmax(420px, 1fr)`,
 		`graph-chart { width: 100%; height: 280px`,

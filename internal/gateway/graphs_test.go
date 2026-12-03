@@ -51,6 +51,9 @@ func TestGraphsJSONListsCatalogCards(t *testing.T) {
 		if c.Concern == "" || !validConcerns[c.Concern] {
 			t.Fatalf("card %q missing or invalid concern %q", c.Title, c.Concern)
 		}
+		if c.Description == "" {
+			t.Fatalf("card %q missing description", c.Title)
+		}
 		if c.Title == "Cheap vs strong mix over time" {
 			foundMix = true
 			if c.Concern != concernWork {
