@@ -28,6 +28,8 @@ import (
 	"github.com/behaviorengineering/polypus/internal/gateway/upstream"
 	"github.com/behaviorengineering/polypus/internal/hostprices"
 	"github.com/behaviorengineering/polypus/internal/observability"
+	"github.com/behaviorengineering/polypus/internal/outbound"
+	"github.com/behaviorengineering/polypus/internal/rollup"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -59,6 +61,9 @@ type gatewayHandler struct {
 	files     filesHandler
 	batches   batchesHandler
 	admin     adminHandler
+	rollup    *rollup.Store
+	mixIndex  rollup.MixIndex
+	policies  *outbound.Policies
 }
 
 // chatHandler serves chat completions, named routers and embeddings.
@@ -68,6 +73,8 @@ type chatHandler struct {
 	chat      chatRouter
 	upstreams *upstream.Board
 	timeouts  config.Timeouts
+	rollup    *rollup.Store
+	mixIndex  rollup.MixIndex
 	// dumps is where streams dump the chunks they drop.
 	dumps chunkDumpSink
 }
@@ -260,6 +267,21 @@ func (c sharedConfig) createShared() (*gatewayHandler, error) {
 		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeInternal), op, "batch service")
 	}
 
+	rollupPath, err := config.ResolveRollupDBPath()
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeNotReady), op, "rollup db")
+	}
+	rollupStore, err := rollup.Config{Path: rollupPath, Clock: ho.clock, Logger: ho.logger}.CreateStore()
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeNotReady), op, "rollup store")
+	}
+	mixIndex := rollup.NewMixIndex(c.routerCfg)
+	if c.router.bifrost != nil {
+		c.router.bifrost.SetUsageRecorder(func(prompt, completion, total int64) {
+			rollupStore.RecordTokens(prompt, completion, total)
+		})
+	}
+
 	priceSync, err := hostprices.Config{
 		BaseURL:    os.Getenv("PHOENIX_BASE_URL"),
 		APIKey:     os.Getenv("PHOENIX_API_KEY"),
@@ -283,8 +305,11 @@ func (c sharedConfig) createShared() (*gatewayHandler, error) {
 		clients:        clients,
 		closeRouter:    c.router.closeRouter,
 		traceSkipPaths: ho.traceSkipPaths,
+		rollup:         rollupStore,
+		mixIndex:       mixIndex,
 		chat: chatHandler{
 			responder: rs, registry: reg, chat: c.router.chat, upstreams: upstreams, timeouts: timeouts,
+			rollup: rollupStore, mixIndex: mixIndex,
 			dumps: chunkDumpSink{preview: ho.streamChunkPreview, dir: ho.dumpDir, log: ho.logger, now: ho.clock},
 		},
 		speech: speechHandler{responder: rs, registry: reg, speech: c.router.speech, upstreams: upstreams, timeouts: timeouts},
@@ -296,10 +321,11 @@ func (c sharedConfig) createShared() (*gatewayHandler, error) {
 			responder: rs, registry: reg, upstreams: upstreams, compat: compat, clients: clients,
 			dumpDir: ho.dumpDir, switchyardEnabled: config.SwitchyardEnabled(), probeTimeout: ho.probeTimeout,
 		},
-		catalog: apiCatalogHandler{responder: rs, registry: reg},
-		files:   filesHandler{responder: rs, batchStore: batchStore},
-		batches: batchesHandler{responder: rs, registry: reg, batchStore: batchStore, batches: batchService, timeouts: timeouts},
-		admin:   adminHandler{responder: rs, registry: reg, overlayPath: ho.overlayPath, models: models},
+		catalog:  apiCatalogHandler{responder: rs, registry: reg},
+		files:    filesHandler{responder: rs, batchStore: batchStore},
+		batches:  batchesHandler{responder: rs, registry: reg, batchStore: batchStore, batches: batchService, timeouts: timeouts},
+		admin:    adminHandler{responder: rs, registry: reg, overlayPath: ho.overlayPath, models: models},
+		policies: ho.policies,
 	}, nil
 }
 
@@ -407,6 +433,8 @@ func (rt gatewayRoute) matches(r *http.Request) bool {
 var gatewayRoutes = []gatewayRoute{
 	{path: "/", methods: methodsAny, serve: func(g *gatewayHandler, w http.ResponseWriter, r *http.Request) { g.serveLanding(w, r) }},
 	{path: landing.BannerPath, methods: methodsAny, serve: func(g *gatewayHandler, w http.ResponseWriter, r *http.Request) { g.serveBannerWebP(w, r) }},
+	{path: pathEchartsJS, methods: methodsRead, serve: func(g *gatewayHandler, w http.ResponseWriter, r *http.Request) { g.serveEchartsJS(w, r) }},
+	{path: pathOpsGraphs, methods: methodsRead, serve: func(g *gatewayHandler, w http.ResponseWriter, r *http.Request) { g.serveGraphs(w, r) }},
 	{path: pathHealth, methods: methodsRead, serve: func(g *gatewayHandler, w http.ResponseWriter, r *http.Request) {
 		g.health.serveHealth(w, r)
 	}},
@@ -594,7 +622,7 @@ func (h chatHandler) serveSwitchyardRouterChat(w http.ResponseWriter, r *http.Re
 		Model: model, BackendURL: switchyardURL, Router: routerName,
 	})
 	dialUpstream := upstream.NameSwitchyard
-	defer func() { endDialSpan(span, err, dialUpstream) }()
+	defer func() { endDialSpan(span, err, dialUpstream, h.rollup) }()
 	r = r.WithContext(ctx)
 	// Switchyard is a Bifrost provider like any leaf, so the hop goes through it with
 	// the body as the client sent it; the model names the composed router.
@@ -744,7 +772,7 @@ func (h chatHandler) serveEmbeddings(w http.ResponseWriter, r *http.Request) {
 	ctx, span := observability.StartLLMSpan(r.Context(), "polypus.embeddings", observability.LLMSpanAttrs{Model: model})
 	var dialUpstream string
 	// Every exit below sets err, so the span ends as what the client got.
-	defer func() { endDialSpan(span, err, dialUpstream) }()
+	defer func() { endDialSpan(span, err, dialUpstream, h.rollup) }()
 	r = r.WithContext(ctx)
 
 	call, err := h.resolveEmbeddings(r, model, body)
@@ -957,7 +985,7 @@ func (h speechHandler) speechDial(w http.ResponseWriter, r *http.Request, hop sp
 	ctx, span := observability.StartLLMSpan(r.Context(), hop.span, observability.LLMSpanAttrs{
 		Model: hop.model, BackendID: hop.backendID, BackendURL: backendURL, Downstream: hop.downstream,
 	})
-	defer func() { endDialSpan(span, err, hop.backendID) }()
+	defer func() { endDialSpan(span, err, hop.backendID, nil) }()
 	budget := hopBudget(h.timeouts.ResolveSpeech(r.Header.Get(config.TimeoutHeader)), config.DefaultTimeouts().Speech)
 	ctx = callerBudget(ctx, budget, hopBudget(h.timeouts.ResolveSpeech(""), config.DefaultTimeouts().Speech))
 	ctx, cancel := context.WithTimeout(ctx, budget)

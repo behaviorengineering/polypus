@@ -8,6 +8,7 @@ import (
 
 	"github.com/behaviorengineering/polypus/internal/config"
 	"github.com/behaviorengineering/polypus/internal/observability"
+	"github.com/behaviorengineering/polypus/internal/rollup"
 )
 
 const (
@@ -42,6 +43,8 @@ func extractRouterSelectedModel(hdr http.Header, body []byte) string {
 type selectedModel struct {
 	ctx      context.Context
 	recorded bool
+	store    *rollup.Store
+	mixIndex rollup.MixIndex
 }
 
 // selectedModelHeaders are the router response headers that reach the caller. The
@@ -76,6 +79,9 @@ func (s *selectedModel) record(model string) {
 		return
 	}
 	observability.RecordDownstreamModel(s.ctx, model)
+	if s.store != nil {
+		s.store.RecordMix(s.mixIndex.TierFor(model))
+	}
 	s.recorded = true
 }
 

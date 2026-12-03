@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/behaviorengineering/polypus/internal/clients/switchyardmetrics"
 	"github.com/behaviorengineering/polypus/internal/config"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 	"github.com/behaviorengineering/polypus/internal/observability"
+	"github.com/behaviorengineering/polypus/internal/rollup"
 	"github.com/behaviorengineering/polypus/internal/switchyard"
 )
 
@@ -18,7 +21,15 @@ import (
 // connections); a router injected with withRouter belongs to the caller and stays
 // open. Close runs once: later calls do nothing. It always returns nil.
 func (g *gatewayHandler) Close() error {
-	if g == nil || g.closeRouter == nil {
+	if g == nil {
+		return nil
+	}
+	if g.rollup != nil {
+		if err := g.rollup.Close(); err != nil && g.log != nil {
+			g.log.Warn("polypus: rollup close", "err", err)
+		}
+	}
+	if g.closeRouter == nil {
 		return nil
 	}
 	g.closeOnce.Do(g.closeRouter)
@@ -96,6 +107,41 @@ func prepare(ctx, refreshCtx context.Context, g *gatewayHandler, opts config.Ser
 		// collectModelsWith sets the models pass budget, once per pass.
 		g.models.warmInventory(ctx, false)
 		wait = g.models.startModelsRefreshLoop(refreshCtx)
+	}
+	if g.rollup != nil {
+		waitRollup := g.rollup.StartFlushLoop(refreshCtx)
+		prev := wait
+		wait = func() {
+			prev()
+			waitRollup()
+		}
+	}
+	if g.rollup != nil && g.registry != nil {
+		base := strings.TrimRight(strings.TrimSpace(g.registry.Config().EffectiveSwitchyardBaseURL()), "/")
+		if base != "" {
+			metrics, err := switchyardmetrics.Config{
+				MetricsURL: base + "/metrics",
+				HTTPClient: http.DefaultClient,
+				Policies:   g.policies,
+			}.CreateClient()
+			if err != nil {
+				if g.log != nil {
+					g.log.Warn("polypus: switchyard metrics client", "err", err)
+				}
+			} else {
+				scraper := &rollup.FailOpenScraper{
+					Fetch:  metrics.Fetch,
+					Store:  g.rollup,
+					Logger: g.log,
+				}
+				waitScrape := scraper.RunLoop(refreshCtx, time.Minute)
+				prev := wait
+				wait = func() {
+					prev()
+					waitScrape()
+				}
+			}
+		}
 	}
 	return wait, nil
 }

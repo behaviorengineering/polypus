@@ -73,7 +73,7 @@ func (h systemOneHandler) serveSystemOne(w http.ResponseWriter, r *http.Request)
 		Model: publicModel, BackendID: backendID, BackendURL: backendURL, Downstream: downstream,
 	})
 	dialUpstream := backendID
-	defer func() { endDialSpan(span, err, dialUpstream) }()
+	defer func() { endDialSpan(span, err, dialUpstream, nil) }()
 	hop := hopBudget(h.timeouts.ResolveChat(r.Header.Get(config.TimeoutHeader), backendID, config.ChatPlain), config.DefaultTimeouts().Chat)
 	ctx = callerBudget(ctx, hop, hopBudget(h.timeouts.ResolveChat("", backendID, config.ChatPlain), config.DefaultTimeouts().Chat))
 	ctx, cancel := context.WithTimeout(ctx, hop)

@@ -180,6 +180,14 @@ func (c *Client) Close() {
 	}
 }
 
+// SetUsageRecorder injects the token overlay hook on the Bifrost tracer. Nil is safe.
+func (c *Client) SetUsageRecorder(r observability.UsageRecorder) {
+	if c == nil || c.bfTracer == nil {
+		return
+	}
+	c.bfTracer.SetUsageRecorder(r)
+}
+
 // Registry returns the routing table.
 func (c *Client) Registry() *Registry {
 	if c == nil {
