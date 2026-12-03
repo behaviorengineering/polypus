@@ -117,6 +117,15 @@ services:
     restart: unless-stopped
     environment:
       CUSTOM_OTELCOL_CONFIG_FILE: /etc/otelcol-contrib/custom.config.yaml
+      # ClickStack ignores custom exporter TTL overrides; the env var is what binds.
+      HYPERDX_OTEL_EXPORTER_TABLES_TTL: ${HYPERDX_OTEL_EXPORTER_TABLES_TTL:-1h}
+      HYPERDX_OTEL_EXPORTER_RECONCILE_TABLE_TTL: ${HYPERDX_OTEL_EXPORTER_RECONCILE_TABLE_TTL:-false}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo >/dev/tcp/127.0.0.1/4318"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 90s
     volumes:
       - ./hyperdx.custom.config.yaml:/etc/otelcol-contrib/custom.config.yaml:ro
       - hyperdx_db:/data/db
@@ -134,7 +143,7 @@ services:
       phoenix:
         condition: service_started
       hyperdx:
-        condition: service_started
+        condition: service_healthy
 
   tailscale:
     image: ${TAILSCALE_IMAGE}

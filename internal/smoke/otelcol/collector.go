@@ -42,12 +42,13 @@ type CollectorOptions struct {
 	HyperDXAPIKey    string
 	HyperDXContainer string
 	PollInterval     time.Duration
-	// DisableHyperDXCH turns off the ClickHouse fallback (docker exec into the HyperDX
-	// container) used when the HyperDX v2 API is unavailable. The zero value allows
-	// it; POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK set to an off word (0, false, no, off)
+	// DisableHyperDXCH turns off the ClickHouse docker-exec fallback used when
+	// HyperDX HTTP search is unavailable. The zero value allows it;
+	// POLYPUS_HYPERDX_CLICKHOUSE_FALLBACK set to an off word (0, false, no, off)
 	// also turns it off, and a word that is not on or off is an error.
 	DisableHyperDXCH bool
-	// SkipHyperDXVerify skips HyperDX routing checks (for example tailnet laptops without /api/v2 or Docker).
+	// SkipHyperDXVerify skips HyperDX routing checks. HTTP verify stays on for
+	// remote gateways; this flag is only for an operator who cannot reach HyperDX.
 	SkipHyperDXVerify bool
 	// Logger receives progress (endpoints, trace ids, probe counts). Nil discards it,
 	// so the smoke never writes to the host's stdout.
@@ -66,7 +67,7 @@ const DefaultCollectorPollInterval = 2 * time.Second
 const DefaultCollectorSmokeTimeout = 90 * time.Second
 
 var (
-	errHyperDXAPIUnavailable  = errors.New("hyperdx: v2 search API unavailable")
+	errHyperDXAPIUnavailable  = errors.New("hyperdx: search API unavailable")
 	errPhoenixRESTUnavailable = errors.New("phoenix: REST spans API unavailable")
 )
 
@@ -215,7 +216,13 @@ func probeRouting(ctx context.Context, opts CollectorOptions, genAITrace, plainT
 		attrs = append(attrs, strings.ReplaceAll(r.name, " ", "_"), r.count)
 	}
 	opts.Logger.Info("collector smoke: probe counts", attrs...)
-	return joinProbeErrors(results)
+	err = joinProbeErrors(results)
+	if err != nil && !opts.SkipHyperDXVerify {
+		if schemaErr := hyperdxRequireSeededTracesTable(ctx, opts); schemaErr != nil {
+			return errors.Join(err, schemaErr)
+		}
+	}
+	return err
 }
 
 // joinProbeErrors describes every failed probe, or returns nil when all passed.
@@ -454,12 +461,39 @@ func phoenixSpanCountREST(ctx context.Context, opts CollectorOptions, traceID st
 
 type hyperdxSource struct {
 	ID   string `json:"id"`
+	HID  string `json:"_id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 }
 
+func (s hyperdxSource) sourceID() string {
+	if id := strings.TrimSpace(s.ID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(s.HID)
+}
+
+type hyperdxConnection struct {
+	ID  string `json:"id"`
+	HID string `json:"_id"`
+}
+
+func (c hyperdxConnection) connectionID() string {
+	if id := strings.TrimSpace(c.ID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(c.HID)
+}
+
 func hyperdxTraceCount(ctx context.Context, opts CollectorOptions, traceID string) (int, error) {
 	n, err := hyperdxSearchV2(ctx, opts, traceID)
+	if err == nil {
+		return n, nil
+	}
+	if !errors.Is(err, errHyperDXAPIUnavailable) {
+		return 0, err
+	}
+	n, err = hyperdxClickhouseHTTP(ctx, opts, traceID)
 	if err == nil {
 		return n, nil
 	}
@@ -507,31 +541,40 @@ func (o CollectorOptions) hyperdxRequest(ctx context.Context, method, path strin
 }
 
 // hyperdxTraceSourceID returns the id of HyperDX's trace source.
+// ClickStack 2.47 serves GET /api/sources with `_id`; newer builds serve /api/v2/sources with `id`.
 func hyperdxTraceSourceID(ctx context.Context, opts CollectorOptions) (string, error) {
-	req, err := opts.hyperdxRequest(ctx, http.MethodGet, "/api/v2/sources", nil)
-	if err != nil {
-		return "", err
+	var last error
+	for _, path := range []string{"/api/v2/sources", "/api/sources"} {
+		req, err := opts.hyperdxRequest(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return "", err
+		}
+		ans, err := opts.fetch(ctx, req)
+		if err != nil {
+			return "", fmt.Errorf("collector smoke: hyperdx sources: %w", err)
+		}
+		if ans.status == http.StatusNotFound ||
+			(ans.status == http.StatusUnauthorized && opts.HyperDXAPIKey == "") {
+			last = errHyperDXAPIUnavailable
+			continue
+		}
+		if !ans.ok() {
+			return "", fmt.Errorf("hyperdx: sources: %s: %s", ans.line, strings.TrimSpace(string(ans.body)))
+		}
+		sources, err := decodeListOrData[hyperdxSource](ans.body)
+		if err != nil {
+			return "", fmt.Errorf("hyperdx: decode sources: %w", err)
+		}
+		sourceID := pickHyperDXTraceSource(sources)
+		if sourceID == "" {
+			return "", fmt.Errorf("hyperdx: no trace source in %s", path)
+		}
+		return sourceID, nil
 	}
-	ans, err := opts.fetch(ctx, req)
-	if err != nil {
-		return "", fmt.Errorf("collector smoke: hyperdx sources: %w", err)
+	if last != nil {
+		return "", last
 	}
-	if ans.status == http.StatusNotFound ||
-		(ans.status == http.StatusUnauthorized && opts.HyperDXAPIKey == "") {
-		return "", errHyperDXAPIUnavailable
-	}
-	if !ans.ok() {
-		return "", fmt.Errorf("hyperdx: sources: %s: %s", ans.line, strings.TrimSpace(string(ans.body)))
-	}
-	sources, err := decodeListOrData[hyperdxSource](ans.body)
-	if err != nil {
-		return "", fmt.Errorf("hyperdx: decode sources: %w", err)
-	}
-	sourceID := pickHyperDXTraceSource(sources)
-	if sourceID == "" {
-		return "", fmt.Errorf("hyperdx: no trace source in /api/v2/sources")
-	}
-	return sourceID, nil
+	return "", errHyperDXAPIUnavailable
 }
 
 // hyperdxSearchCount counts the rows HyperDX holds for traceID in the last 15 minutes.
@@ -575,13 +618,96 @@ func pickHyperDXTraceSource(sources []hyperdxSource) string {
 		k := strings.ToLower(s.Kind)
 		n := strings.ToLower(s.Name)
 		if strings.Contains(k, "trace") || strings.Contains(n, "trace") {
-			return s.ID
+			if id := s.sourceID(); id != "" {
+				return id
+			}
 		}
 	}
 	if len(sources) > 0 {
-		return sources[0].ID
+		return sources[0].sourceID()
 	}
 	return ""
+}
+
+func hyperdxConnectionID(ctx context.Context, opts CollectorOptions) (string, error) {
+	req, err := opts.hyperdxRequest(ctx, http.MethodGet, "/api/connections", nil)
+	if err != nil {
+		return "", err
+	}
+	ans, err := opts.fetch(ctx, req)
+	if err != nil {
+		return "", fmt.Errorf("collector smoke: hyperdx connections: %w", err)
+	}
+	if ans.status == http.StatusNotFound ||
+		(ans.status == http.StatusUnauthorized && opts.HyperDXAPIKey == "") {
+		return "", errHyperDXAPIUnavailable
+	}
+	if !ans.ok() {
+		return "", fmt.Errorf("hyperdx: connections: %s: %s", ans.line, strings.TrimSpace(string(ans.body)))
+	}
+	conns, err := decodeListOrData[hyperdxConnection](ans.body)
+	if err != nil {
+		return "", fmt.Errorf("hyperdx: decode connections: %w", err)
+	}
+	for _, c := range conns {
+		if id := c.connectionID(); id != "" {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("hyperdx: no clickhouse connection")
+}
+
+func hyperdxClickhouseHTTP(ctx context.Context, opts CollectorOptions, traceID string) (int, error) {
+	traceID, err := normalizeTraceIDHex(traceID)
+	if err != nil {
+		return 0, err
+	}
+	sql := fmt.Sprintf("SELECT count() FROM default.otel_traces WHERE TraceId = '%s'", traceID)
+	body, err := hyperdxClickhouseSQL(ctx, opts, sql)
+	if err != nil {
+		return 0, err
+	}
+	return parseCountOutput(body)
+}
+
+func hyperdxClickhouseSQL(ctx context.Context, opts CollectorOptions, sql string) ([]byte, error) {
+	connID, err := hyperdxConnectionID(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(opts.HyperDXBaseURL, "/")+"/api/clickhouse-proxy", strings.NewReader(sql))
+	if err != nil {
+		return nil, fmt.Errorf("collector smoke: hyperdx clickhouse-proxy request: %w", err)
+	}
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("x-hyperdx-connection-id", connID)
+	if opts.HyperDXAPIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+opts.HyperDXAPIKey)
+	}
+	ans, err := opts.fetch(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("collector smoke: hyperdx clickhouse-proxy: %w", err)
+	}
+	if ans.status == http.StatusNotFound {
+		return nil, errHyperDXAPIUnavailable
+	}
+	if !ans.ok() {
+		return nil, fmt.Errorf("hyperdx: clickhouse-proxy: %s: %s", ans.line, strings.TrimSpace(string(ans.body)))
+	}
+	return ans.body, nil
+}
+
+const hyperdxMaterializedColumn = "__hdx_materialized"
+
+func hyperdxRequireSeededTracesTable(ctx context.Context, opts CollectorOptions) error {
+	body, err := hyperdxClickhouseSQL(ctx, opts, "SELECT name FROM system.columns WHERE database = 'default' AND table = 'otel_traces'")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(body), hyperdxMaterializedColumn) {
+		return fmt.Errorf("hyperdx: default.otel_traces is missing %s_* columns; ClickStack schema seed failed and OTLP HTTP :4318 is likely unbound", hyperdxMaterializedColumn)
+	}
+	return nil
 }
 
 func hyperdxClickhouseDocker(ctx context.Context, policies *outbound.Policies, container, traceID string) (int, error) {

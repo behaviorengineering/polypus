@@ -96,6 +96,9 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	out := progress.New(opts.Out)
 	printPlan(out, opts, p)
+	if opts.RecreateHyperDXClickHouse && !p.services.Observability {
+		return derrors.New(derrors.CodeInvalid, op, "recreate HyperDX ClickHouse needs observability on")
+	}
 	if opts.DryRun {
 		out.Println("deploy: dry run; nothing written, no containers changed")
 		return out.Err()
@@ -205,6 +208,9 @@ func printPlan(out *progress.Printer, opts Options, p plan) {
 		out.Println("deploy: observability on; collector, Phoenix and HyperDX run")
 	} else {
 		out.Println("deploy: observability off; collector, Phoenix and HyperDX do not run")
+	}
+	if opts.RecreateHyperDXClickHouse {
+		out.Println("deploy: will recreate HyperDX ClickHouse volume (HyperDX traces discarded; Phoenix, Tailscale and gateway state stay)")
 	}
 	out.Printf("deploy: secrets %s\n", strings.Join(p.secretNames, ","))
 }
@@ -436,6 +442,17 @@ func printSystemOneTargets(out *progress.Printer, gatewayPath string) error {
 func startStack(ctx context.Context, opts Options, p plan, cc compose.Client, out *progress.Printer) error {
 	if !opts.SkipPull {
 		if err := phase(ctx, opts, "compose.pull", cc.Pull); err != nil {
+			return err
+		}
+	}
+	if opts.RecreateHyperDXClickHouse {
+		if err := phase(ctx, opts, "hyperdx.clickhouse", func(ctx context.Context) error {
+			out.Println("deploy: recreate HyperDX ClickHouse volume (HyperDX traces discarded; Phoenix, Tailscale and gateway state stay)")
+			if err := cc.RemoveServices(ctx, stack.ServiceHyperDX, stack.ServiceOtelcol); err != nil {
+				return err
+			}
+			return cc.RemoveNamedVolume(ctx, compose.ProjectVolume(opts.Name, stack.VolumeHyperDXClickHouse))
+		}); err != nil {
 			return err
 		}
 	}

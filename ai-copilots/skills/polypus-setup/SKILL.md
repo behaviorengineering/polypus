@@ -55,7 +55,7 @@ Paste your OpenRouter key here and I'll store it for you.
 
 - MUST: IF the first `deploy run` of this identifier fails with that message → run `polypus deploy run` once more.
 - MUST: IF it fails again, or fails with any other message → STOP retrying; match the message in the guide's "When something goes wrong" table and follow that row.
-- MUST NOT: pass `--skip-smoke`, `--skip-pull` or a longer `--health-timeout` to get a green run.
+- MUST NOT: pass `--skip-smoke`, `--skip-pull`, `--recreate-hyperdx-clickhouse` or a longer `--health-timeout` to get a green run. A first setup creates an empty ClickHouse volume; the recreate flag is a later repair in polypus-operator, and it discards HyperDX traces.
 - Enforcement: at most two `deploy run` calls before a passing run or a diagnosis.
 - Violation: STOP, report both outputs, diagnose from the table.
 

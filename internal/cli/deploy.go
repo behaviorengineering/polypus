@@ -144,9 +144,9 @@ Next
 // deployRunFlags are deploy run's own flags. apply copies them onto the
 // environment's options in one place, so a flag cannot be bound and then dropped.
 type deployRunFlags struct {
-	dryRun, skipPull, skipSmoke, skipOverlayPrune bool
-	healthURL, smokeChatModel                     string
-	healthTimeout, smokeTimeout                   time.Duration
+	dryRun, skipPull, skipSmoke, skipOverlayPrune, recreateHyperDXClickHouse bool
+	healthURL, smokeChatModel                                                string
+	healthTimeout, smokeTimeout                                              time.Duration
 }
 
 func (f deployRunFlags) apply(opts *deploy.Options) {
@@ -160,6 +160,7 @@ func (f deployRunFlags) apply(opts *deploy.Options) {
 	opts.HealthTimeout = f.healthTimeout
 	opts.SkipSmoke = f.skipSmoke
 	opts.SkipOverlayPrune = f.skipOverlayPrune
+	opts.RecreateHyperDXClickHouse = f.recreateHyperDXClickHouse
 	opts.SmokeTimeout = f.smokeTimeout
 	opts.SmokeChatModel = f.smokeChatModel
 }
@@ -203,6 +204,7 @@ func newDeployRunCmd() *cobra.Command {
 	fl.DurationVar(&f.healthTimeout, "health-timeout", 120*time.Second, "health poll timeout")
 	fl.BoolVar(&f.skipSmoke, "skip-smoke", false, "skip the inference smoke after health (env POLYPUS_DEPLOY_SKIP_SMOKE=1)")
 	fl.BoolVar(&f.skipOverlayPrune, "skip-overlay-prune", false, "skip the models allow overlay prune before the gateway is recreated (env POLYPUS_DEPLOY_SKIP_OVERLAY_PRUNE=1)")
+	fl.BoolVar(&f.recreateHyperDXClickHouse, "recreate-hyperdx-clickhouse", false, "remove only the HyperDX ClickHouse volume then recreate it (HyperDX traces are discarded; Phoenix, Tailscale and gateway state stay)")
 	bindSmokeModelFlags(cmd, &f.smokeTimeout, &f.smokeChatModel)
 	return cmd
 }
@@ -363,7 +365,7 @@ func newDeploySmokeCollectorCmd() *cobra.Command {
 	f.StringVar(&o.HyperDXBaseURL, "hyperdx-url", "", "HyperDX base URL")
 	f.StringVar(&o.HyperDXContainer, "hyperdx-container", "", "docker container for the ClickHouse fallback (default: the environment's, polypus-<identifier>-hyperdx-1)")
 	f.StringVar(&cfgPath, "config", "", deployConfigHelp+"; names its HyperDX container")
-	f.BoolVar(&withHyperDX, "with-hyperdx", false, "verify HyperDX (skipped by default when POLYPUS_BASE_URL is a remote host)")
+	f.BoolVar(&withHyperDX, "with-hyperdx", false, "force HyperDX HTTP verify (already on unless SkipHyperDXVerify is set)")
 	return cmd
 }
 

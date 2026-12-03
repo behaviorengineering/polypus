@@ -44,6 +44,33 @@ func TestOtelcolHyperDXExporterUsesOTLPHTTP4318(t *testing.T) {
 	}
 }
 
+func TestDeployComposeHyperDXHealthcheckOTLP4318(t *testing.T) {
+	var doc struct {
+		Services map[string]struct {
+			Healthcheck struct {
+				Test []string `yaml:"test"`
+			} `yaml:"healthcheck"`
+			DependsOn map[string]struct {
+				Condition string `yaml:"condition"`
+			} `yaml:"depends_on"`
+			Environment map[string]string `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(composeFile, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(doc.Services["hyperdx"].Healthcheck.Test, " ")
+	if !strings.Contains(got, "127.0.0.1/4318") {
+		t.Fatalf("deploy hyperdx healthcheck %q, want a probe of 127.0.0.1/4318", got)
+	}
+	if cond := doc.Services["otelcol"].DependsOn["hyperdx"].Condition; cond != "service_healthy" {
+		t.Fatalf("deploy otelcol depends_on hyperdx condition %q, want service_healthy", cond)
+	}
+	if got := doc.Services["hyperdx"].Environment["HYPERDX_OTEL_EXPORTER_TABLES_TTL"]; !strings.Contains(got, "HYPERDX_OTEL_EXPORTER_TABLES_TTL") {
+		t.Fatalf("deploy hyperdx TTL env %q, want HYPERDX_OTEL_EXPORTER_TABLES_TTL", got)
+	}
+}
+
 func TestDockerComposeHyperDXHealthcheckOTLP4318(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "docker-compose.yml"))
 	if err != nil {

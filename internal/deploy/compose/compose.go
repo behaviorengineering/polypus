@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 
 	"github.com/behaviorengineering/polypus/internal/deploy/execx"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
@@ -132,6 +133,10 @@ func (c Client) lookDocker() error {
 }
 
 func (c Client) runCompose(ctx context.Context, op string, args []string) error {
+	return c.runDocker(ctx, op, "docker compose", args)
+}
+
+func (c Client) runDocker(ctx context.Context, op, wrap string, args []string) error {
 	if ctx == nil {
 		return derrors.New(derrors.CodeInvalid, op, "context required")
 	}
@@ -146,10 +151,36 @@ func (c Client) runCompose(ctx context.Context, op string, args []string) error 
 		return outbound.Abort(err)
 	})
 	if err != nil {
-		return derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "docker compose").
+		return derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, wrap).
 			With("project", c.Project)
 	}
 	return nil
+}
+
+// ProjectVolume is the host name compose gives a named volume in project.
+func ProjectVolume(project, volume string) string {
+	return project + "_" + volume
+}
+
+func volumeMissing(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := execx.Stderr(err) + " " + err.Error()
+	return strings.Contains(msg, "No such volume")
+}
+
+// RemoveNamedVolume runs docker volume rm for name. A missing volume is not an error.
+func (c Client) RemoveNamedVolume(ctx context.Context, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return derrors.New(derrors.CodeInvalid, "volume.Remove", "volume name required")
+	}
+	err := c.runDocker(ctx, "volume.Remove", "docker volume rm", []string{"volume", "rm", name})
+	if volumeMissing(err) {
+		return nil
+	}
+	return err
 }
 
 // Up runs docker compose up -d.

@@ -2,9 +2,11 @@
 name: polypus-operator
 description: >-
   Operates Polypus inference gateway: health, config, allow-list, smoke tests,
-  model harness, thinking policy, Phoenix traces. Use when Polypus is down,
-  models are rejected, chat returns empty content, or downstream inference jobs
-  fail. Not for case intake or timeline.
+  model harness, thinking policy, Phoenix traces, HyperDX ClickHouse recreate.
+  Use when Polypus is down, models are rejected, chat returns empty content,
+  downstream inference jobs fail, HyperDX is empty while Phoenix has traces, or
+  smoke-collector names missing __hdx_materialized_* columns. Not for case
+  intake or timeline.
 ---
 
 # Polypus operator
@@ -195,7 +197,32 @@ See [thinking-policy.md](thinking-policy.md). Run L2 harness when host provides 
 - Skip containers: `POLYPUS_PHOENIX=0`, `POLYPUS_HYPERDX=0`
 - Docker probe timeout (default 3s): `POLYPUS_DOCKER_PROBE_TIMEOUT`
 - Skip Docker confirm when daemon is down: `POLYPUS_DOCKER_CONTINUE=1`
-- `go tool task serve-down` stops processes only; named Phoenix/HyperDX volumes are kept (pack skill `process-compose-docker`). After a ClickStack image bump, an old `hyperdx_ch_data` volume can fail schema seed so OTLP never binds on **4318**; recreate that volume (or add the missing `__hdx_materialized_*` columns) and restart HyperDX.
+- `go tool task serve-down` stops processes only; named Phoenix/HyperDX volumes are kept (pack skill `process-compose-docker`).
+
+**CONSTRAINT: Recreate HyperDX ClickHouse only on request.** After a ClickStack image bump, an old `hyperdx_ch_data` volume can fail schema seed so HyperDX never binds OTLP on **4318**. `polypus deploy smoke-collector` then names missing `__hdx_materialized_*` columns, or HyperDX stays empty while Phoenix still has traces.
+
+- MUST: on composed deploy, run `polypus deploy run --dry-run --recreate-hyperdx-clickhouse`, show the plan, wait for yes, then `polypus deploy run --recreate-hyperdx-clickhouse`.
+- MUST: on local `go tool task serve`, remove only the Docker volume named `<project>_hyperdx_ch_data` (local compose project `polypus`), then restart HyperDX.
+- MUST NOT: run `docker compose down -v`.
+- MUST NOT: remove `phoenix_data`, `polypus_state`, `tailscale_state`, or `hyperdx_db`.
+- MUST NOT: pass `--recreate-hyperdx-clickhouse` when `observability:` is off, or on a routine `polypus deploy run`.
+- Enforcement: the conversation names the recreate flag or a volume rm of only `*_hyperdx_ch_data`; `down -v` and the other volume names are absent.
+- Violation: STOP, do not remove further volumes, and rerun only the HyperDX ClickHouse recreate.
+
+CORRECT:
+
+```text
+polypus deploy run --dry-run --recreate-hyperdx-clickhouse
+# person says yes
+polypus deploy run --recreate-hyperdx-clickhouse
+```
+
+PROHIBITED:
+
+```text
+docker compose down -v
+docker volume rm polypus-local_phoenix_data
+```
 - Shared practice: skill `process-compose-docker` (cursor-packs)
 - Phoenix **cost UI**: Settings → Models (LiteLLM table plus custom name patterns). Pin **`arizephoenix/phoenix:version-22.1.0`** in `images.env` for cost tracking and GenAI-to-OpenInference conversion (not `version-5.8.0`).
 - Polypus emits **`llm.token_count.*`** and Bifrost **`gen_ai.usage.*`** token details on **Bifrost LLM child spans** under the same trace as `polypus.chat`; it does **not** emit `gen_ai.usage.cost` or `bifrost.cost.*` (Phoenix owns dollar **estimates**; Bifrost catalog is not wired).
