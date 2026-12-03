@@ -80,9 +80,8 @@ header.top .inner { display: flex; align-items: center; gap: 12px; max-width: 64
 .wordmark { display: flex; align-items: center; gap: 8px; color: #fff; font: 500 1.25rem/1 var(--heading); letter-spacing: -0.02em; }
 .wordmark svg { width: 24px; height: 24px; color: var(--brand); }
 .pill { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.78rem; }
-.top-links { margin-left: auto; display: flex; gap: 1rem; align-items: center; }
-.top-links a { color: var(--muted); font-size: 0.9rem; }
-.top-links a:hover { color: #fff; }
+header.top .docs { margin-left: auto; color: var(--muted); font-size: 0.9rem; }
+header.top .docs:hover { color: #fff; }
 main { max-width: 64rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
 .intro, .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 3rem; }
 .intro { align-items: center; }
@@ -117,33 +116,26 @@ section.allow h2 { margin-bottom: 0.9rem; }
 #allow-result:empty { display: none; }
 footer.version-footer { max-width: 64rem; margin: 0 auto; padding: 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; text-align: center; }
 footer.version-footer a { color: var(--muted); text-decoration: underline; }
-.tabs { display: flex; gap: 0.5rem; max-width: 64rem; margin: 0 auto; padding: 1rem 1.25rem 0; }
-.tab { background: var(--card); border: 1px solid var(--line); color: var(--fg); padding: 0.45rem 1rem; border-radius: 999px; cursor: pointer; font: inherit; }
-.tab[aria-selected="true"] { border-color: var(--brand); background: rgba(189, 80, 209, 0.15); color: #fff; }
-.panel-graphs { display: none; }
-.panel-overview.active { display: block; }
-.panel-graphs.active { display: block; }
-.graph-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); max-width: 64rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
-.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0.75rem; min-height: 220px; }
-.graph-card h3 { margin: 0 0 0.5rem; font-size: 0.95rem; font-weight: 600; }
-.graph-chart { width: 100%; height: 180px; }
-.graph-note { color: var(--muted); font-size: 0.8rem; margin: 0; white-space: pre-wrap; }
+section.graphs { margin-top: 2rem; }
+.graph-catalog { display: flex; flex-direction: column; gap: 2.5rem; }
+.graph-concern h2 { margin: 0 0 0.35rem; }
+.graph-concern-lead { margin: 0 0 1.25rem; color: var(--muted); font-size: 0.88rem; max-width: 52rem; }
+.graph-concern .graph-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-height: 340px; display: flex; flex-direction: column; }
+.graph-card h3 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
+.graph-desc { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
+.graph-chart { width: 100%; height: 280px; flex: 1; min-height: 280px; }
+p.graph-note { color: var(--muted); font-size: 0.85rem; margin: 0; flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; }
+pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code); color: #d9cbe0;
+  font: 0.75rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: auto; max-height: 280px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
 <header class="top"><div class="inner">
 <span class="wordmark">` + landingEyeSVG + `polypus</span><span class="pill">gateway</span>
-<nav class="top-links" aria-label="Gateway">
-<a href="#graphs">Graphs</a>
-<a href="` + landingDocsURL + `">Docs</a>
-</nav>
+<a class="docs" href="` + landingDocsURL + `">Docs</a>
 </div></header>
 <main>
-<nav class="tabs" role="tablist" aria-label="Gateway sections">
-<button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
-<button type="button" class="tab" role="tab" id="tab-graphs" aria-controls="graphs" aria-selected="false">Graphs</button>
-</nav>
-<div id="panel-overview" class="panel-overview active">
 <div class="intro">
 <div class="hero"><img class="banner" src="` + BannerPath + `" width="1536" height="753" alt="Polypus"></div>
 <section class="allow">
@@ -181,10 +173,11 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
 </section>{{end}}
 </div>
 </div>
-</div>
-<div id="graphs" class="panel-graphs" role="tabpanel" aria-labelledby="tab-graphs">
-<div id="graph-grid" class="graph-grid" aria-live="polite"></div>
-</div>
+<hr class="divider">
+<section id="graphs" class="graphs" aria-labelledby="graphs-heading">
+<h2 id="graphs-heading">Graphs</h2>
+<div id="graph-grid" class="graph-catalog" aria-live="polite"></div>
+</section>
 </main>
 <footer class="version-footer" aria-label="Gateway version">Polypus {{.Version}} · <a href="` + landingDocsURL + `">behaviorengineering.github.io/polypus</a></footer>
 <script src="` + EchartsPath + `"></script>
@@ -213,94 +206,148 @@ footer.version-footer a { color: var(--muted); text-decoration: underline; }
   });
 })();
 (function () {
-  var tabOverview = document.getElementById('tab-overview');
-  var tabGraphs = document.getElementById('tab-graphs');
-  var panelOverview = document.getElementById('panel-overview');
-  var panelGraphs = document.getElementById('graphs');
-  var grid = document.getElementById('graph-grid');
-  if (!tabOverview || !tabGraphs || !panelOverview || !panelGraphs) return;
-  function selectTab(which) {
-    var graphs = which === 'graphs';
-    tabOverview.setAttribute('aria-selected', graphs ? 'false' : 'true');
-    tabGraphs.setAttribute('aria-selected', graphs ? 'true' : 'false');
-    panelOverview.classList.toggle('active', !graphs);
-    panelGraphs.classList.toggle('active', graphs);
-    if (graphs) {
-      if (location.hash !== '#graphs') {
-        history.replaceState(null, '', '#graphs');
-      }
-      loadGraphs();
+  var catalog = document.getElementById('graph-grid');
+  if (!catalog) return;
+  var concernOrder = [
+    ['phoenix-metrics', 'Phoenix Metrics', 'Canned project dashboards in Phoenix for traces, latency, token volume, and model costs.'],
+    ['work', 'Work', 'Track whether easy turns stay cheap, hard turns escalate to strong models, and token spend stays inside allowance.'],
+    ['behavior-engineer', 'Behavior engineer', 'Inspect composed model behaviors, hop latencies, stream rewrites, and failure dumps.'],
+    ['home', 'Home', 'Verify single-address reachability, backend availability, and key isolation across devices.'],
+    ['apps', 'Apps that call Polypus', 'End-to-end trace joins, client tool spans, retry behavior, and multimodal volumes from calling agents.']
+  ];
+  function hasSeriesPoints(card) {
+    var list = card.series || [];
+    for (var i = 0; i < list.length; i++) {
+      if ((list[i].points || []).length) return true;
+    }
+    return false;
+  }
+  function appendNote(el, text) {
+    var p = document.createElement('p');
+    p.className = 'graph-note';
+    p.textContent = text;
+    el.appendChild(p);
+  }
+  function renderCard(card, parent) {
+    var el = document.createElement('article');
+    el.className = 'graph-card';
+    var h = document.createElement('h3');
+    h.textContent = card.title || card.id;
+    el.appendChild(h);
+    if (card.description) {
+      var desc = document.createElement('p');
+      desc.className = 'graph-desc';
+      desc.textContent = card.description;
+      el.appendChild(desc);
+    }
+    if (card.status === 'not-a-chart' || card.status === 'empty') {
+      appendNote(el, card.message || card.status);
+      parent.appendChild(el);
       return;
     }
-    if (location.hash === '#graphs') {
-      history.replaceState(null, '', location.pathname + location.search);
+    if (card.status === 'live') {
+      if (card.poll_href) {
+        var pre = document.createElement('pre');
+        pre.className = 'graph-note';
+        pre.textContent = 'Loading…';
+        el.appendChild(pre);
+        fetch(card.poll_href, { credentials: 'same-origin' }).then(function (r) {
+          return r.text();
+        }).then(function (text) {
+          pre.textContent = text.slice(0, 4000);
+        }).catch(function () {
+          pre.textContent = 'Live poll failed';
+        });
+      } else if (card.message) {
+        appendNote(el, card.message);
+      }
+      parent.appendChild(el);
+      return;
     }
+    if (card.status === 'long-term' && hasSeriesPoints(card)) {
+      if (typeof echarts === 'undefined') {
+        appendNote(el, card.message || 'Charts unavailable');
+        parent.appendChild(el);
+        return;
+      }
+      var chart = document.createElement('div');
+      chart.className = 'graph-chart';
+      el.appendChild(chart);
+      parent.appendChild(el);
+      var labels = ((card.series[0] && card.series[0].points) || []).map(function (p) { return p.x; });
+      var oneDay = labels.length === 1;
+      var chartType = oneDay ? 'bar' : 'line';
+      var series = (card.series || []).map(function (s) {
+        var row = { name: s.name, type: chartType, data: (s.points || []).map(function (p) { return p.y; }) };
+        if (!oneDay) row.showSymbol = true;
+        row.symbolSize = 8;
+        return row;
+      });
+      var instance = echarts.init(chart, 'dark');
+      instance.setOption({
+        tooltip: { trigger: 'axis' },
+        legend: { textStyle: { color: '#a99bb0' } },
+        grid: { left: 48, right: 20, top: 36, bottom: 32 },
+        xAxis: { type: 'category', data: labels, axisLabel: { color: '#a99bb0', fontSize: 11 } },
+        yAxis: { type: 'value', axisLabel: { color: '#a99bb0' }, scale: !oneDay },
+        series: series
+      });
+      instance.resize();
+      if (card.message) {
+        var cap = document.createElement('p');
+        cap.className = 'graph-note';
+        cap.style.marginTop = '0.5rem';
+        cap.style.flex = '0';
+        cap.textContent = card.message;
+        el.appendChild(cap);
+      }
+      return;
+    }
+    appendNote(el, card.message || 'No data yet');
+    parent.appendChild(el);
   }
-  function applyHash() {
-    selectTab(location.hash === '#graphs' ? 'graphs' : 'overview');
-  }
-  tabOverview.addEventListener('click', function () { selectTab('overview'); });
-  tabGraphs.addEventListener('click', function () { selectTab('graphs'); });
-  window.addEventListener('hashchange', applyHash);
-  applyHash();
   function loadGraphs() {
-    if (!grid || grid.dataset.loaded === '1') return;
-    grid.textContent = 'Loading…';
+    if (catalog.dataset.loaded === '1') return;
+    catalog.textContent = 'Loading…';
     fetch('` + HrefOpsGraphs + `', { credentials: 'same-origin' }).then(function (res) {
-      return res.json();
+      return res.text().then(function (text) {
+        if (!res.ok) throw new Error(res.status + ' ' + text);
+        return JSON.parse(text);
+      });
     }).then(function (payload) {
-      grid.textContent = '';
-      grid.dataset.loaded = '1';
+      catalog.textContent = '';
+      catalog.dataset.loaded = '1';
+      var byConcern = {};
       (payload.cards || []).forEach(function (card) {
-        var el = document.createElement('article');
-        el.className = 'graph-card';
-        var h = document.createElement('h3');
-        h.textContent = card.title || card.id;
-        el.appendChild(h);
-        var chart = document.createElement('div');
-        chart.className = 'graph-chart';
-        el.appendChild(chart);
-        grid.appendChild(el);
-        if (typeof echarts === 'undefined') {
-          var p = document.createElement('p');
-          p.className = 'graph-note';
-          p.textContent = card.message || 'Charts unavailable';
-          el.appendChild(p);
-          return;
+        var key = card.concern || '';
+        if (!byConcern[key]) byConcern[key] = [];
+        byConcern[key].push(card);
+      });
+      concernOrder.forEach(function (pair) {
+        var cards = byConcern[pair[0]];
+        if (!cards || !cards.length) return;
+        var section = document.createElement('section');
+        section.className = 'graph-concern';
+        var heading = document.createElement('h2');
+        heading.textContent = pair[1];
+        section.appendChild(heading);
+        if (pair[2]) {
+          var lead = document.createElement('p');
+          lead.className = 'graph-concern-lead';
+          lead.textContent = pair[2];
+          section.appendChild(lead);
         }
-        var instance = echarts.init(chart, 'dark');
-        if (card.status === 'not-a-chart' || card.status === 'empty') {
-          instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: card.message || card.status, fill: '#a99bb0', fontSize: 12 } } });
-          return;
-        }
-        if (card.status === 'live' && card.poll_href) {
-          fetch(card.poll_href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (text) {
-            instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: text.slice(0, 400), fill: '#d9cbe0', fontSize: 11, width: 240, overflow: 'break' } } });
-          }).catch(function () {
-            instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: 'Live poll failed', fill: '#a99bb0' } } });
-          });
-          return;
-        }
-        var series = (card.series || []).map(function (s) {
-          return { name: s.name, type: 'line', data: (s.points || []).map(function (p) { return p.y; }) };
-        });
-        var labels = ((card.series && card.series[0] && card.series[0].points) || []).map(function (p) { return p.x; });
-        instance.setOption({
-          tooltip: { trigger: 'axis' },
-          legend: { textStyle: { color: '#a99bb0' } },
-          grid: { left: 40, right: 16, top: 32, bottom: 28 },
-          xAxis: { type: 'category', data: labels, axisLabel: { color: '#a99bb0', fontSize: 10 } },
-          yAxis: { type: 'value', axisLabel: { color: '#a99bb0' } },
-          series: series
-        });
-        if ((!card.series || !card.series.length) && card.message) {
-          instance.setOption({ graphic: { type: 'text', left: 'center', top: 'middle', style: { text: card.message, fill: '#a99bb0', fontSize: 12 } } });
-        }
+        var grid = document.createElement('div');
+        grid.className = 'graph-grid';
+        cards.forEach(function (card) { renderCard(card, grid); });
+        section.appendChild(grid);
+        catalog.appendChild(section);
       });
     }).catch(function (err) {
-      grid.textContent = String(err);
+      catalog.textContent = String(err);
     });
   }
+  loadGraphs();
 })();
 </script>
 </body>

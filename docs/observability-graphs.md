@@ -28,7 +28,7 @@ From `otelcol.config.yaml`:
 
 Phoenix (~1 day in the default stack) and HyperDX (~1 hour OTel TTL) are **live debug windows**. Month-over-month charts use **daily totals** in `$XDG_STATE_HOME/polypus/rollup.sqlite` (override with `POLYPUS_ROLLUP_DB`). The gateway UPSERTs one UTC row per day as hops complete (mix, tokens, failures by layer, hop latency, classifier fail-open delta). Inspect with `polypus rollup show --json`.
 
-The gateway landing **Graphs** tab (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below. Rows marked **keep past a day** read SQLite: **Cheap vs strong mix**; **Spend** / token usage; **Escalation or classifier fail-open**; **Failures by layer** (includes 429 vs 503); **Hop latency of the leaf**. Live snapshot rows poll `/health`, `/health/backends`, and `/health/upstreams`. `no-signal` and `client-emit` rows stay empty until product signals exist.
+The gateway landing **Graphs** section (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below on the same page as the overview. Rows marked **keep past a day** read SQLite: **Cheap vs strong mix**; **Spend** / token usage; **Escalation or classifier fail-open**; **Failures by layer** (includes 429 vs 503); **Hop latency of the leaf**. Live snapshot rows poll `/health`, `/health/backends`, and `/health/upstreams`. `no-signal` and `client-emit` rows stay empty until product signals exist.
 
 ---
 

@@ -39,10 +39,26 @@ func TestGraphsJSONListsCatalogCards(t *testing.T) {
 	if len(payload.Cards) != len(catalogTitles) {
 		t.Fatalf("cards %d want %d", len(payload.Cards), len(catalogTitles))
 	}
+	validConcerns := map[string]bool{
+		concernPhoenixMetrics:   true,
+		concernWork:             true,
+		concernBehaviorEngineer: true,
+		concernHome:             true,
+		concernApps:             true,
+	}
 	foundMix := false
 	for _, c := range payload.Cards {
+		if c.Concern == "" || !validConcerns[c.Concern] {
+			t.Fatalf("card %q missing or invalid concern %q", c.Title, c.Concern)
+		}
+		if c.Description == "" {
+			t.Fatalf("card %q missing description", c.Title)
+		}
 		if c.Title == "Cheap vs strong mix over time" {
 			foundMix = true
+			if c.Concern != concernWork {
+				t.Fatalf("mix concern %+v", c)
+			}
 			if c.Status != graphStatusLongTerm || len(c.Series) < 2 {
 				t.Fatalf("mix card %+v", c)
 			}
