@@ -167,6 +167,20 @@ tasks:
     cmds:
       - go test -tags=integration -count=1 -timeout 15m {{.INTEGRATION_PKG}} -run '^TestGatewayLanding'
 
+  graphs-screenshot:
+    desc: Capture seeded Graphs mix card as homepage WebP
+    summary: "Runs TestGatewayLandingChartsCapture against a hermetic seeded gateway, then encodes site/static/media/cheap-vs-strong-mix.webp with cwebp -q 85. Needs Chrome and cwebp (brew install webp). Unset POLYPUS_CAPTURE_GRAPHS keeps the capture test skipped during smoke-landing."
+    cmds:
+      - |
+        if ! command -v cwebp >/dev/null 2>&1; then
+          echo "graphs-screenshot: cwebp not found; install with: brew install webp" >&2
+          exit 1
+        fi
+        mkdir -p tmp
+        POLYPUS_CAPTURE_GRAPHS="$PWD/tmp/cheap-vs-strong-mix.png" go test -tags=integration -count=1 -timeout 15m {{.INTEGRATION_PKG}} -run '^TestGatewayLandingChartsCapture$'
+        cwebp -q 85 tmp/cheap-vs-strong-mix.png -o site/static/media/cheap-vs-strong-mix.webp
+        rm -f tmp/cheap-vs-strong-mix.png
+
   smoke-batch:
     desc: Integration smoke batch
     summary: "Runs go test -tags=integration against hermetic mocks in internal/smoke/integration (15m timeout). Batch create, poll and output."

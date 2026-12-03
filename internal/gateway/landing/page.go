@@ -233,6 +233,7 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   function renderCard(card, parent) {
     var el = document.createElement('article');
     el.className = 'graph-card';
+    if (card.id) el.dataset.id = card.id;
     var h = document.createElement('h3');
     h.textContent = card.title || card.id;
     el.appendChild(h);

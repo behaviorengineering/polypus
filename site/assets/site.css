@@ -236,6 +236,7 @@ h1, h2, h3, h4 {
 #capture-local-and-remote { --capture-width: 600px;; }
 #capture-allow-a-model { --capture-width: 580px; }
 #capture-health-collectors { --capture-width: 560px; }
+#capture-cheap-vs-strong-mix { --capture-width: 482px; }
 #capture-models-you-allow { --capture-width: 715px; }
 #capture-openai-compatible { --capture-width: 520px; }
 #capture-systemone { --capture-width: 690px; }

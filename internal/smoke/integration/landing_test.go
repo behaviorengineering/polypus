@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -75,44 +76,11 @@ func TestGatewayLanding(t *testing.T) {
 	}
 }
 
+const mixCardSel = `article.graph-card[data-id="cheap-vs-strong-mix-over-time"]`
+
 func TestGatewayLandingCharts(t *testing.T) {
-	if err := requireChromeForCharts(t); err != nil {
-		t.Skip(err.Error())
-	}
-
-	h := Start(t, Options{Mode: ModeCloudflare, SeedRollup: true})
-	page := h.BaseURL + "/#graphs"
-
-	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.Flag("headless", true),
-		chromedp.Flag("disable-gpu", true),
-		chromedp.Flag("no-sandbox", true),
-	)
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
-	defer cancelAlloc()
-	ctx, cancelCtx := chromedp.NewContext(allocCtx)
-	defer cancelCtx()
-	ctx, cancelTimeout := context.WithTimeout(ctx, 45*time.Second)
-	defer cancelTimeout()
-
-	if err := chromedp.Do(ctx, chromedp.Navigate(page)); err != nil {
-		t.Fatal(err)
-	}
-	ok, err := chromedp.Run(ctx, chromedp.Poll[bool](
-		`document.getElementById("graph-grid")?.dataset?.loaded === "1"`,
-		chromedp.WithPollingInterval(200*time.Millisecond),
-		chromedp.WithPollingTimeout(20*time.Second),
-	))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok {
-		t.Fatal("graph-grid not loaded")
-	}
-	type chartDims struct {
-		W float64 `json:"w"`
-		H float64 `json:"h"`
-	}
+	ctx, cancel := startGraphsChrome(t)
+	defer cancel()
 	dims, err := chromedp.Run(ctx, chromedp.Evaluate[chartDims](`(function () {
 		var el = document.querySelector(".graph-chart");
 		if (!el || typeof echarts === "undefined") return { w: 0, h: 0 };
@@ -126,6 +94,76 @@ func TestGatewayLandingCharts(t *testing.T) {
 	if dims.W <= 0 || dims.H <= 0 {
 		t.Fatalf("chart size: w=%v h=%v", dims.W, dims.H)
 	}
+}
+
+func TestGatewayLandingChartsCapture(t *testing.T) {
+	path := strings.TrimSpace(os.Getenv("POLYPUS_CAPTURE_GRAPHS"))
+	if path == "" {
+		t.Skip("set POLYPUS_CAPTURE_GRAPHS to a PNG path")
+	}
+	ctx, cancel := startGraphsChrome(t)
+	defer cancel()
+	if err := chromedp.Do(ctx, chromedp.WaitVisible(mixCardSel)); err != nil {
+		t.Fatal(err)
+	}
+	png, err := chromedp.Run(ctx, chromedp.ScreenshotScale(mixCardSel, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(png) == 0 {
+		t.Fatal("empty screenshot")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type chartDims struct {
+	W float64 `json:"w"`
+	H float64 `json:"h"`
+}
+
+func startGraphsChrome(t *testing.T) (context.Context, context.CancelFunc) {
+	t.Helper()
+	if err := requireChromeForCharts(t); err != nil {
+		t.Skip(err.Error())
+	}
+	h := Start(t, Options{Mode: ModeCloudflare, SeedRollup: true})
+	opts := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.Flag("headless", true),
+		chromedp.Flag("disable-gpu", true),
+		chromedp.Flag("no-sandbox", true),
+		chromedp.WindowSize(1280, 900),
+	)
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
+	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx)
+	ctx, cancelTimeout := context.WithTimeout(browserCtx, 45*time.Second)
+	cancel := func() {
+		cancelTimeout()
+		cancelBrowser()
+		cancelAlloc()
+	}
+	if err := chromedp.Do(ctx, chromedp.Navigate(h.BaseURL+"/#graphs")); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	ok, err := chromedp.Run(ctx, chromedp.Poll[bool](
+		`document.getElementById("graph-grid")?.dataset?.loaded === "1"`,
+		chromedp.WithPollingInterval(200*time.Millisecond),
+		chromedp.WithPollingTimeout(20*time.Second),
+	))
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	if !ok {
+		cancel()
+		t.Fatal("graph-grid not loaded")
+	}
+	return ctx, cancel
 }
 
 func requireChromeForCharts(t *testing.T) error {

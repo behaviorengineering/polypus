@@ -62,6 +62,7 @@ func TestLandingPageHTML(t *testing.T) {
 		`graph-desc`,
 		`loadGraphs`,
 		`function initCharts`,
+		`el.dataset.id = card.id`,
 		`chartPending.push`,
 		`window.addEventListener('resize'`,
 		`minmax(420px, 1fr)`,
