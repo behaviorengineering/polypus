@@ -28,7 +28,7 @@ From `otelcol.config.yaml`:
 
 Phoenix (~1 day in the default stack) and HyperDX (~1 hour OTel TTL) are **live debug windows**. Month-over-month charts use **daily totals** in `$XDG_STATE_HOME/polypus/rollup.sqlite` (override with `POLYPUS_ROLLUP_DB`). The gateway UPSERTs one UTC row per day as hops complete (mix, tokens, failures by layer, hop latency, classifier fail-open delta). Inspect with `polypus rollup show --json`. For local UI work without traffic, run `polypus rollup seed` (default 7 UTC days of illustrative mix, tokens, and failures), then open the gateway landing `#graphs` section or `GET /v1/ops/graphs`. `go tool task graphs-screenshot` captures the seeded cheap-vs-strong mix card into `site/static/media/cheap-vs-strong-mix.webp` (needs Chrome and `cwebp`).
 
-The gateway landing **Graphs** section (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below on the same page as the overview. Rows marked **keep past a day** read SQLite: **Cheap vs strong mix**; **Spend** / token usage; **Escalation or classifier fail-open**; **Failures by layer** (includes 429 vs 503); **Hop latency of the leaf**. Live snapshot rows poll `/health`, `/health/backends`, and `/health/upstreams`. `no-signal` and `client-emit` rows stay empty until product signals exist.
+The gateway landing **Graphs** section (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below on the same page as the overview. Time-series cards use the full landing width; overlapping day labels are hidden. Click a chart to open a larger dialog (previous/next, Escape to close) with full UTC dates and the same series. SQLite series on that page are only what `daily_rollup` stores: **Traces over time**; **Token usage (prompt, completion)**; **LLM errors over time**; **Cheap vs strong mix over time**; **Escalation or classifier fail-open**; **Failures by layer over time**; **Leaf hop latency (max, mean)**. Mix buckets a downstream model into cheap, strong, or other; there is no per-model rollup. Cards that need a per-model view link to Phoenix on the same host (`:6006`): **Metrics** (`/projects/{id}/metrics`, top models by cost) and span filters (`spanFilterCondition`, including `attributes['polypus.downstream_model'] != ''` and `span_kind == 'LLM'`). **Cost in USD, top models by cost or tokens**, **Spend on a real trajectory**, and **Home-lab spend** stay empty of SQLite series and carry those Phoenix links. **429 throttle vs 503 breaker** stays empty (layer counts are on Failures by layer). Live snapshot rows poll `/health`, `/health/backends`, and `/health/upstreams`. `no-signal` and `client-emit` rows stay empty until product signals exist.
 
 ---
 
@@ -41,8 +41,8 @@ Do not redesign these; use them when the signal is present.
 | Traces over time | all | `phoenix-canned` | Phoenix project Metrics |
 | Trace latency percentiles | behavior engineer | `phoenix-canned` | Phoenix |
 | Cost in USD, top models by cost or tokens | Work, behavior engineer | `phoenix-canned` | `llm.token_count.*` on Bifrost LLM children (`internal/observability/bifrost_usage.go`); Phoenix Settings → Models; host price sync. Polypus strips `gen_ai.usage.cost`. |
-| Token usage (prompt, completion, cache, reasoning) | Work | `phoenix-canned` | Same token attrs |
-| LLM span counts and LLM errors over time | behavior engineer | `phoenix-canned` | `openinference.span.kind` LLM on `polypus.chat` / `polypus.router` (`internal/observability/otel.go`) |
+| Token usage (prompt, completion) | Work | `phoenix-canned` | Phoenix token widgets still include cache and reasoning. The landing chart is SQLite `token_prompt` and `token_completion` only. |
+| LLM errors over time | behavior engineer | `phoenix-canned` | Phoenix LLM error widgets; landing chart is SQLite `llm_error_count`. |
 | Tool spans and tool span errors | calling apps | `phoenix-canned`, empty until `client-emit` | Phoenix expects `openinference.span.kind` TOOL. Gateway maps only Bifrost `LLMCall` to LLM; other kinds become CHAIN (`internal/observability/bifrost_tracer.go`). |
 | Span, trace, session annotation scores | behavior engineer | `phoenix-canned`, empty until scored | Phoenix annotations UI or API, not gateway export |
 
@@ -120,7 +120,7 @@ Success they would point at: which model was cheaper, where the trajectory went 
 | Graph | Status | Signal |
 |-------|--------|--------|
 | Failures by layer over time | `traces` | `polypus.failure.layer` on error spans |
-| Hop latency of the leaf | `traces`, `prometheus` | LLM span duration; `switchyard_model_call_latency_ms{model}`, `switchyard_routing_overhead_ms{algorithm}` |
+| Leaf hop latency (max, mean) | `traces`, `prometheus` | SQLite `hop_max_ms` and `hop_sum_ms`/`hop_count`; live LLM span duration and `switchyard_model_call_latency_ms{model}` stay in Phoenix/Prometheus |
 | Interventions (reasoning merge, SSE drop) | `traces` | Event `polypus.intervention`, `polypus.intervention.code` (`internal/observability/intervention.go`) |
 | Stream rewrite or drop rate | `traces` | Event `polypus.bifrost.stream_chunk`, `polypus.stream.sse_action` (`forward`, `rewrite_usage`, `drop`) (`internal/observability/stream_chunk.go`) |
 | CHAIN inventory noise vs LLM inference | `traces` | CHAIN `polypus CLIENT GET` vs LLM `polypus.chat` / `polypus.router`; filter LLM for cost and failure views |
@@ -142,10 +142,11 @@ xychart-beta
 
 ```mermaid
 xychart-beta
-    title "Leaf hop latency ms"
-    x-axis ["p50", "p90", "p95", "p99"]
+    title "Leaf hop latency max and mean ms"
+    x-axis ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"]
     y-axis "Milliseconds" 0 --> 8000
-    bar [420, 1800, 3200, 7100]
+    line [7100, 6800, 7200, 6900, 7500, 7100]
+    line [420, 500, 480, 610, 590, 550]
 ```
 
 **CHAIN polls vs LLM chat hops**

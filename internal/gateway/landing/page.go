@@ -120,12 +120,22 @@ section.graphs { margin-top: 2rem; }
 .graph-catalog { display: flex; flex-direction: column; gap: 2.5rem; }
 .graph-concern h2 { margin: 0 0 0.35rem; }
 .graph-concern-lead { margin: 0 0 1.25rem; color: var(--muted); font-size: 0.88rem; max-width: 52rem; }
-.graph-concern .graph-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
-.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-height: 340px; display: flex; flex-direction: column; }
+.graph-concern .graph-grid { display: grid; gap: 1.25rem; grid-template-columns: 1fr; }
+.graph-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-height: 440px; display: flex; flex-direction: column; }
 .graph-card h3 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
 .graph-desc { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
-.graph-chart { width: 100%; height: 280px; flex: 1; min-height: 280px; }
+.graph-chart { width: 100%; height: 360px; flex: 1; min-height: 360px; cursor: pointer; }
+.graph-links { margin: 0 0 0.75rem; font-size: 0.82rem; line-height: 1.45; }
+.graph-links a { color: var(--brand); }
 p.graph-note { color: var(--muted); font-size: 0.85rem; margin: 0; flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; }
+.graph-detail { width: min(96vw, 72rem); max-height: 96vh; padding: 1rem 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); }
+.graph-detail::backdrop { background: rgba(8, 4, 10, 0.72); }
+.graph-detail-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-bottom: 0.5rem; }
+.graph-detail-bar h3 { margin: 0; flex: 1 1 12rem; font-size: 1.05rem; font-weight: 600; }
+.graph-detail-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.graph-detail-nav button { padding: 0.4rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code); color: var(--fg); font: 600 0.82rem system-ui, sans-serif; cursor: pointer; }
+.graph-detail-nav button:hover { border-color: var(--brand); }
+.graph-detail-chart { width: 100%; height: min(70vh, 520px); min-height: 320px; }
 pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code); color: #d9cbe0;
   font: 0.75rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: auto; max-height: 280px; white-space: pre-wrap; }
 </style>
@@ -177,6 +187,18 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
 <section id="graphs" class="graphs" aria-labelledby="graphs-heading">
 <h2 id="graphs-heading">Graphs</h2>
 <div id="graph-grid" class="graph-catalog" aria-live="polite"></div>
+<dialog id="graph-detail" class="graph-detail" aria-labelledby="graph-detail-title">
+<div class="graph-detail-bar">
+<h3 id="graph-detail-title"></h3>
+<div class="graph-detail-nav">
+<button type="button" id="graph-detail-prev">Previous graph</button>
+<button type="button" id="graph-detail-next">Next graph</button>
+<button type="button" id="graph-detail-close">Close</button>
+</div>
+</div>
+<p id="graph-detail-desc" class="graph-desc"></p>
+<div id="graph-detail-chart" class="graph-detail-chart"></div>
+</dialog>
 </section>
 </main>
 <footer class="version-footer" aria-label="Gateway version">Polypus {{.Version}} · <a href="` + landingDocsURL + `">behaviorengineering.github.io/polypus</a></footer>
@@ -209,9 +231,15 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   var catalog = document.getElementById('graph-grid');
   if (!catalog) return;
   var chartInstances = [];
-  var chartPending = [];
+  var chartCards = [];
+  var detailIndex = 0;
+  var detailChart = null;
+  var detailDialog = document.getElementById('graph-detail');
+  var detailMount = document.getElementById('graph-detail-chart');
+  var detailTitle = document.getElementById('graph-detail-title');
+  var detailDesc = document.getElementById('graph-detail-desc');
   var concernOrder = [
-    ['phoenix-metrics', 'Phoenix Metrics', 'Canned project dashboards in Phoenix for traces, latency, token volume, and model costs.'],
+    ['phoenix-metrics', 'Phoenix Metrics', 'Cost by model and latency percentiles live in Phoenix. Token and trace counts below are daily gateway rollup totals, not Phoenix widgets.'],
     ['work', 'Work', 'Track whether easy turns stay cheap, hard turns escalate to strong models, and token spend stays inside allowance.'],
     ['behavior-engineer', 'Behavior engineer', 'Inspect composed model behaviors, hop latencies, stream rewrites, and failure dumps.'],
     ['home', 'Home', 'Verify single-address reachability, backend availability, and key isolation across devices.'],
@@ -230,6 +258,70 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
     p.textContent = text;
     el.appendChild(p);
   }
+  function appendLinks(el, card) {
+    var links = card.links || [];
+    if (!links.length) return;
+    var p = document.createElement('p');
+    p.className = 'graph-links';
+    links.forEach(function (link) {
+      if (!link || !link.href) return;
+      if (p.childNodes.length) p.appendChild(document.createTextNode(' · '));
+      var a = document.createElement('a');
+      a.href = link.href;
+      a.textContent = link.label || link.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      p.appendChild(a);
+    });
+    if (p.childNodes.length) el.appendChild(p);
+  }
+  function shortDay(v) {
+    var s = String(v);
+    if (s.length === 10 && s.charAt(4) === '-' && s.charAt(7) === '-') return s.slice(5);
+    return s;
+  }
+  function chartOption(card, compact) {
+    var labels = ((card.series[0] && card.series[0].points) || []).map(function (p) { return p.x; });
+    var oneDay = labels.length === 1;
+    var chartType = oneDay ? 'bar' : 'line';
+    var series = (card.series || []).map(function (s) {
+      var row = { name: s.name, type: chartType, data: (s.points || []).map(function (p) { return p.y; }) };
+      if (!oneDay) row.showSymbol = true;
+      row.symbolSize = compact ? 6 : 10;
+      return row;
+    });
+    return {
+      tooltip: {
+        trigger: 'axis',
+        formatter: function (items) {
+          if (!items || !items.length) return '';
+          var lines = [String(items[0].axisValue)];
+          for (var i = 0; i < items.length; i++) {
+            var n = Number(items[i].data);
+            var shown = isFinite(n) ? n.toLocaleString() : String(items[i].data);
+            lines.push(items[i].marker + items[i].seriesName + ': ' + shown);
+          }
+          return lines.join('<br/>');
+        }
+      },
+      legend: { textStyle: { color: '#a99bb0' } },
+      grid: compact
+        ? { left: 48, right: 20, top: 36, bottom: 40 }
+        : { left: 64, right: 28, top: 48, bottom: 56 },
+      xAxis: {
+        type: 'category',
+        data: labels,
+        axisLabel: {
+          color: '#a99bb0',
+          fontSize: compact ? 11 : 13,
+          hideOverlap: true,
+          formatter: compact ? shortDay : function (v) { return String(v); }
+        }
+      },
+      yAxis: { type: 'value', axisLabel: { color: '#a99bb0' }, scale: !oneDay },
+      series: series
+    };
+  }
   function renderCard(card, parent) {
     var el = document.createElement('article');
     el.className = 'graph-card';
@@ -243,6 +335,7 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
       desc.textContent = card.description;
       el.appendChild(desc);
     }
+    appendLinks(el, card);
     if (card.status === 'not-a-chart' || card.status === 'empty') {
       appendNote(el, card.message || card.status);
       parent.appendChild(el);
@@ -285,7 +378,17 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
         el.appendChild(cap);
       }
       parent.appendChild(el);
-      chartPending.push({ mount: chart, card: card });
+      chart.setAttribute('role', 'button');
+      chart.tabIndex = 0;
+      chart.setAttribute('aria-label', 'Open larger graph: ' + (card.title || card.id));
+      chartCards.push({ mount: chart, card: card });
+      var idx = chartCards.length - 1;
+      chart.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openDetail(idx);
+        }
+      });
       return;
     }
     appendNote(el, card.message || 'No data yet');
@@ -293,31 +396,34 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   }
   function initCharts() {
     if (typeof echarts === 'undefined') return;
-    chartPending.forEach(function (item) {
-      var card = item.card;
-      var chart = item.mount;
-      var labels = ((card.series[0] && card.series[0].points) || []).map(function (p) { return p.x; });
-      var oneDay = labels.length === 1;
-      var chartType = oneDay ? 'bar' : 'line';
-      var series = (card.series || []).map(function (s) {
-        var row = { name: s.name, type: chartType, data: (s.points || []).map(function (p) { return p.y; }) };
-        if (!oneDay) row.showSymbol = true;
-        row.symbolSize = 8;
-        return row;
-      });
-      var instance = echarts.init(chart, 'dark');
-      instance.setOption({
-        tooltip: { trigger: 'axis' },
-        legend: { textStyle: { color: '#a99bb0' } },
-        grid: { left: 48, right: 20, top: 36, bottom: 32 },
-        xAxis: { type: 'category', data: labels, axisLabel: { color: '#a99bb0', fontSize: 11 } },
-        yAxis: { type: 'value', axisLabel: { color: '#a99bb0' }, scale: !oneDay },
-        series: series
-      });
+    chartCards.forEach(function (item, idx) {
+      var instance = echarts.init(item.mount, 'dark');
+      instance.setOption(chartOption(item.card, true));
       instance.resize();
+      item.instance = instance;
       chartInstances.push(instance);
+      instance.getZr().on('click', function () { openDetail(idx); });
     });
-    chartPending = [];
+  }
+  function openDetail(index) {
+    if (!detailDialog || !detailMount || typeof echarts === 'undefined' || !chartCards.length) return;
+    var n = chartCards.length;
+    detailIndex = ((index % n) + n) % n;
+    var card = chartCards[detailIndex].card;
+    if (detailTitle) detailTitle.textContent = card.title || card.id;
+    if (detailDesc) {
+      if (card.description) {
+        detailDesc.textContent = card.description;
+        detailDesc.hidden = false;
+      } else {
+        detailDesc.textContent = '';
+        detailDesc.hidden = true;
+      }
+    }
+    if (!detailChart) detailChart = echarts.init(detailMount, 'dark');
+    detailChart.setOption(chartOption(card, false), true);
+    if (typeof detailDialog.showModal === 'function' && !detailDialog.open) detailDialog.showModal();
+    requestAnimationFrame(function () { if (detailChart) detailChart.resize(); });
   }
   function loadGraphs() {
     if (catalog.dataset.loaded === '1') return;
@@ -363,7 +469,20 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   }
   window.addEventListener('resize', function () {
     chartInstances.forEach(function (inst) { inst.resize(); });
+    if (detailChart && detailDialog && detailDialog.open) detailChart.resize();
   });
+  var prevBtn = document.getElementById('graph-detail-prev');
+  var nextBtn = document.getElementById('graph-detail-next');
+  var closeBtn = document.getElementById('graph-detail-close');
+  if (prevBtn) prevBtn.addEventListener('click', function () { openDetail(detailIndex - 1); });
+  if (nextBtn) nextBtn.addEventListener('click', function () { openDetail(detailIndex + 1); });
+  if (closeBtn) closeBtn.addEventListener('click', function () { if (detailDialog) detailDialog.close(); });
+  if (detailDialog) {
+    detailDialog.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); openDetail(detailIndex - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); openDetail(detailIndex + 1); }
+    });
+  }
   loadGraphs();
 })();
 </script>
@@ -425,6 +544,11 @@ func landingOpsLinks(r *http.Request) []landingLink {
 func landingHostPortURL(r *http.Request, port string) string {
 	// Homelab Tailscale Serve terminates HTTPS on these UI ports; local make serve is HTTP.
 	return httpreq.Scheme(r) + "://" + httpreq.Hostname(r) + ":" + port
+}
+
+// PhoenixUIBase is the browser origin for Phoenix on this request's host (port 6006).
+func PhoenixUIBase(r *http.Request) string {
+	return landingHostPortURL(r, phoenixUIPort)
 }
 
 func landingOTLPEndpointURL(r *http.Request, port string) string {
