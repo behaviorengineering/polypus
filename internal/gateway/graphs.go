@@ -291,7 +291,7 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoeni
 			graphSeries{Name: "speech", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.SpeechSpanCount) })},
 			graphSeries{Name: "transcription", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.TranscriptionSpanCount) })},
 			graphSeries{Name: "embeddings", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.EmbeddingsSpanCount) })},
-			graphSeries{Name: "systemone", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.SystemOneSpanCount) })},
+			graphSeries{Name: apiFlavorSystemOne, Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.SystemOneSpanCount) })},
 		))
 	case "Cheap vs strong mix over time":
 		return withLinks(setMeta(longTermCard(id, title, days,

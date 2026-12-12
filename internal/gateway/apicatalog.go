@@ -82,6 +82,9 @@ func buildAPICatalog(cfg config.RouterConfig) apiCatalog {
 // apiFlavorOpenAI names the OpenAI-compatible API in the catalog.
 const apiFlavorOpenAI = "openai"
 
+// apiFlavorSystemOne names the SystemOne API in the catalog and graph series labels.
+const apiFlavorSystemOne = "systemone"
+
 func openAICatalogEntry() apiCatalogEntry {
 	return apiCatalogEntry{
 		ID:     apiFlavorOpenAI,
@@ -106,9 +109,9 @@ func openAICatalogEntry() apiCatalogEntry {
 
 func systemOneCatalogEntry() apiCatalogEntry {
 	return apiCatalogEntry{
-		ID:     "systemone",
+		ID:     apiFlavorSystemOne,
 		Title:  "SystemOne",
-		Flavor: "systemone",
+		Flavor: apiFlavorSystemOne,
 		Models: pathSystemOneModels,
 		Schema: pathSystemOneSchema,
 		Operations: map[string]apiOperation{
