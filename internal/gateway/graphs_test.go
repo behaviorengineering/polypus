@@ -215,6 +215,33 @@ func seriesNamesKey(series []graphSeries) string {
 	return strings.Join(names, ",")
 }
 
+func TestCostCardUsesRollup(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "rollup.sqlite")
+	if err := (rollup.SeedConfig{Path: path, Days: 3, Start: start}).Seed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	store, err := rollup.Config{Path: path, Clock: func() time.Time { return start.AddDate(0, 0, 2) }}.CreateStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	ctx := context.Background()
+	if err := store.SetCostUSD(ctx, "2026-03-03", 12.5); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetIngestCursor(ctx, rollup.IngestCursor{Source: rollup.IngestSourcePhoenix, LastEnd: "t", LastOK: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	payload := decodeGraphsPayload(t, store)
+	byTitle := map[string]graphCard{}
+	for _, c := range payload.Cards {
+		byTitle[c.Title] = c
+	}
+	assertNamedSeries(t, byTitle, "Cost in USD, top models by cost or tokens", "usd")
+}
+
 func TestCatalogTitlesMatchObservabilityDoc(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "observability-graphs.md"))

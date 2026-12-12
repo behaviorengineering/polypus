@@ -88,7 +88,7 @@ type catalogRow struct {
 var catalogRows = []catalogRow{
 	{Title: "Traces over time", Concern: concernPhoenixMetrics, Description: "Daily LLM hops counted in the gateway rollup, not Phoenix span volume."},
 	{Title: "Trace latency percentiles", Concern: concernPhoenixMetrics, Description: "p50, p90, and p99 live in Phoenix Metrics. The gateway rollup does not store percentiles."},
-	{Title: "Cost in USD, top models by cost or tokens", Concern: concernPhoenixMetrics, Description: "Phoenix Metrics splits cost by downstream model. The gateway rollup has no USD and no per-model totals."},
+	{Title: "Cost in USD, top models by cost or tokens", Concern: concernPhoenixMetrics, Description: "Daily USD from Phoenix ingest (cost_usd_total) and top models in daily_model_cost. Live Phoenix Metrics still splits by downstream model."},
 	{Title: "Token usage (prompt, completion)", Concern: concernPhoenixMetrics, Description: "Daily prompt and completion tokens in the gateway rollup. Cache and reasoning tokens are not stored."},
 	{Title: "LLM errors over time", Concern: concernPhoenixMetrics, Description: "Daily hops recorded with a polypus.failure.layer value."},
 	{Title: "Tool spans and tool span errors", Concern: concernPhoenixMetrics, Description: "Function and tool execution spans emitted by downstream client apps."},
@@ -144,7 +144,8 @@ func (g *gatewayHandler) serveGraphs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slices.Reverse(days)
-	cards := buildCatalogCards(days, newPhoenixLinkBase(r))
+	hasIngest, _ := g.rollup.HasIngestCursor(ctx)
+	cards := buildCatalogCards(days, newPhoenixLinkBase(r), hasIngest)
 	if r.Method == http.MethodHead {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -153,10 +154,10 @@ func (g *gatewayHandler) serveGraphs(w http.ResponseWriter, r *http.Request) {
 	g.writeJSON(w, http.StatusOK, graphsPayload{Cards: cards})
 }
 
-func buildCatalogCards(days []rollup.DaySnapshot, phoenix phoenixLinkBase) []graphCard {
+func buildCatalogCards(days []rollup.DaySnapshot, phoenix phoenixLinkBase, hasIngestCursor bool) []graphCard {
 	out := make([]graphCard, 0, len(catalogRows))
 	for _, row := range catalogRows {
-		out = append(out, cardForTitle(row.Title, row.Concern, row.Description, days, phoenix))
+		out = append(out, cardForTitle(row.Title, row.Concern, row.Description, days, phoenix, hasIngestCursor))
 	}
 	return out
 }
@@ -223,7 +224,7 @@ func withLinks(c graphCard, links ...graphLink) graphCard {
 	return c
 }
 
-func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoenix phoenixLinkBase) graphCard {
+func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoenix phoenixLinkBase, hasIngestCursor bool) graphCard {
 	id := strings.ToLower(strings.ReplaceAll(title, " ", "-"))
 	id = strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
@@ -241,17 +242,25 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoeni
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "no-signal: nothing recorded in the gateway yet"})
 	case "Keys off devices":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusNotAChart, Message: "Deploy and keyring setup success"})
-	case "Tool spans and tool span errors", "Client TOOL or AGENT next to gateway LLM":
+	case "Tool spans and tool span errors":
+		return withLinks(setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "tool", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.ToolSpanCount) })},
+			graphSeries{Name: "tool_error", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.ToolErrorCount) })},
+		)), phoenix.toolSpans())
+	case "Client TOOL or AGENT next to gateway LLM":
 		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"}), phoenix.toolSpans())
 	case "Span, trace, session annotation scores",
 		"End-to-end trace join",
 		"Client retries on 503 or 429", "Time to first token":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"})
 	case "Cost in USD, top models by cost or tokens":
-		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores no USD and no per-model totals."}),
+		return withLinks(setMeta(ingestUSDCard(id, title, days, hasIngestCursor)),
 			phoenix.metrics(), phoenix.downstreamSpans(), phoenix.llmSpans())
-	case "Spend on a real trajectory", "Home-lab spend":
+	case "Spend on a real trajectory":
 		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores gateway-wide tokens, not USD."}),
+			phoenix.metrics(), phoenix.downstreamSpans())
+	case "Home-lab spend":
+		return withLinks(setMeta(ingestUSDCard(id, title, days, hasIngestCursor)),
 			phoenix.metrics(), phoenix.downstreamSpans())
 	case "429 throttle vs 503 breaker":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores failure layer, not HTTP 429 vs 503. See Failures by layer over time."})
@@ -266,9 +275,24 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoeni
 	case "Trace latency percentiles":
 		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only (Phoenix/HyperDX)"}),
 			phoenix.metrics())
-	case "Interventions (reasoning merge, SSE drop)", "Stream rewrite or drop rate",
-		"CHAIN inventory noise vs LLM inference", "Batch jobs", "Speech, embeddings, SystemOne volume":
+	case "Interventions (reasoning merge, SSE drop)", "Stream rewrite or drop rate":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only (Phoenix/HyperDX)"})
+	case "CHAIN inventory noise vs LLM inference":
+		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "chain", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.ChainSpanCount) })},
+			graphSeries{Name: "llm", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.LLMSpanCount) })},
+		))
+	case "Batch jobs":
+		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "batch", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.BatchSpanCount) })},
+		))
+	case "Speech, embeddings, SystemOne volume":
+		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "speech", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.SpeechSpanCount) })},
+			graphSeries{Name: "transcription", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.TranscriptionSpanCount) })},
+			graphSeries{Name: "embeddings", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.EmbeddingsSpanCount) })},
+			graphSeries{Name: "systemone", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.SystemOneSpanCount) })},
+		))
 	case "Cheap vs strong mix over time":
 		return withLinks(setMeta(longTermCard(id, title, days,
 			graphSeries{Name: "cheap", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.CheapCount) })},
@@ -321,6 +345,43 @@ func hopMeanMs(d rollup.DaySnapshot) float64 {
 		return 0
 	}
 	return float64(d.HopSumMs) / float64(d.HopCount)
+}
+
+func ingestUSDCard(id, title string, days []rollup.DaySnapshot, hasIngestCursor bool) graphCard {
+	series := []graphSeries{
+		{Name: "usd", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.CostUSDTotal })},
+	}
+	if !hasIngestCursor && !rollupDaysHavePositive(days, func(d rollup.DaySnapshot) float64 { return d.CostUSDTotal }) {
+		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores no USD until Phoenix ingest runs (PHOENIX_BASE_URL)."}
+	}
+	return longTermCard(id, title, days, series...)
+}
+
+func ingestSpanCard(id, title string, days []rollup.DaySnapshot, hasIngestCursor bool, series ...graphSeries) graphCard {
+	if !hasIngestCursor && !rollupSeriesHaveData(days, series) {
+		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only until HyperDX ingest runs (HYPERDX_BASE_URL)."}
+	}
+	return longTermCard(id, title, days, series...)
+}
+
+func rollupDaysHavePositive(days []rollup.DaySnapshot, pick func(rollup.DaySnapshot) float64) bool {
+	for _, d := range days {
+		if pick(d) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func rollupSeriesHaveData(_ []rollup.DaySnapshot, series []graphSeries) bool {
+	for _, s := range series {
+		for _, p := range s.Points {
+			if p.Y > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func longTermCard(id, title string, days []rollup.DaySnapshot, series ...graphSeries) graphCard {

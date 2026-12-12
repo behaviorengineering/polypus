@@ -9,6 +9,8 @@ Phoenix ships one **predefined Metrics dashboard** per project. You cannot add c
 | Status | Meaning |
 |--------|---------|
 | `phoenix-canned` | Already on the Phoenix Metrics page when data exists |
+| `ingest-phoenix` | Daily USD from Phoenix GraphQL `costSummary` / `topModelsByCost` into SQLite |
+| `ingest-hyperdx` | Daily span counts from HyperDX search into SQLite (poll inside the ~1h TTL) |
 | `traces` | Query or filter OTLP spans in Phoenix or HyperDX |
 | `prometheus` | Scrape Switchyard `/metrics` (see `providers/switchyard/docs/internal/metrics_reference.md`) |
 | `snapshot` | Live JSON endpoint, not a time series |
@@ -28,7 +30,20 @@ From `otelcol.config.yaml`:
 
 Phoenix (~1 day in the default stack) and HyperDX (~1 hour OTel TTL) are **live debug windows**. Month-over-month charts use **daily totals** in `$XDG_STATE_HOME/polypus/rollup.sqlite` (override with `POLYPUS_ROLLUP_DB`). The gateway UPSERTs one UTC row per day as hops complete (mix, tokens, failures by layer, hop latency, classifier fail-open delta). Inspect with `polypus rollup show --json`. For local UI work without traffic, run `polypus rollup seed` (default 7 UTC days of illustrative mix, tokens, and failures), then open the gateway landing `#graphs` section or `GET /v1/ops/graphs`. `go tool task graphs-screenshot` captures the seeded cheap-vs-strong mix card into `site/static/media/cheap-vs-strong-mix.webp` (needs Chrome and `cwebp`).
 
-The gateway landing **Graphs** section (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below on the same page as the overview. Time-series cards use the full landing width; overlapping day labels are hidden. Click a chart to open a larger dialog (previous/next, Escape to close) with full UTC dates and the same series. SQLite series on that page are only what `daily_rollup` stores: **Traces over time**; **Token usage (prompt, completion)**; **LLM errors over time**; **Cheap vs strong mix over time**; **Escalation or classifier fail-open**; **Failures by layer over time**; **Leaf hop latency (max, mean)**. Mix buckets a downstream model into cheap, strong, or other; there is no per-model rollup. Cards that need a per-model view link to Phoenix on the same host (`:6006`): **Metrics** (`/projects/{id}/metrics`, top models by cost) and span filters (`spanFilterCondition`, including `attributes['polypus.downstream_model'] != ''` and `span_kind == 'LLM'`). **Cost in USD, top models by cost or tokens**, **Spend on a real trajectory**, and **Home-lab spend** stay empty of SQLite series and carry those Phoenix links. **429 throttle vs 503 breaker** stays empty (layer counts are on Failures by layer). Live snapshot rows poll `/health`, `/health/backends`, and `/health/upstreams`. `no-signal` and `client-emit` rows stay empty until product signals exist.
+The gateway landing **Graphs** section (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below on the same page as the overview. Time-series cards use the full landing width; overlapping day labels are hidden. Click a chart to open a larger dialog (previous/next, Escape to close) with full UTC dates and the same series. SQLite **hop** series from gateway recording: **Traces over time** (`trace_count`); **Token usage**; **LLM errors**; **Cheap vs strong mix**; **Escalation fail-open**; **Failures by layer**; **Leaf hop latency**. The obs ingest loop polls Phoenix and HyperDX and UPSERTs **ingest** columns (watermark `ingest_cursor`). Cards that need a per-model live view still link to Phoenix (`:6006`) Metrics and span filters.
+
+### Ingest column mapping (SQLite v2)
+
+| Graph | Status | Store column or table |
+|-------|--------|------------------------|
+| Cost in USD, top models by cost or tokens | `ingest-phoenix` | `daily_rollup.cost_usd_total`; top rows `daily_model_cost` |
+| Home-lab spend | `ingest-phoenix` | `daily_rollup.cost_usd_total` (same project USD series) |
+| CHAIN inventory noise vs LLM inference | `ingest-hyperdx` | `chain_span_count`, `llm_span_count` |
+| Batch jobs | `ingest-hyperdx` | `batch_span_count` |
+| Speech, embeddings, SystemOne volume | `ingest-hyperdx` | `speech_span_count`, `transcription_span_count`, `embeddings_span_count`, `systemone_span_count` |
+| Tool spans and tool span errors | `ingest-hyperdx` | `tool_span_count`, `tool_error_count` |
+| Interventions; stream rewrite; 429 vs 503; cheap vs strong from HyperDX attrs | `traces` | no v2 column; gateway series or empty |
+| Traces over time | `phoenix-canned` + gateway | `trace_count` (gateway hops, not Phoenix CHAIN volume) |
 
 ---
 
@@ -40,7 +55,7 @@ Do not redesign these; use them when the signal is present.
 |-------|-------|--------|--------|
 | Traces over time | all | `phoenix-canned` | Phoenix project Metrics |
 | Trace latency percentiles | behavior engineer | `phoenix-canned` | Phoenix |
-| Cost in USD, top models by cost or tokens | Work, behavior engineer | `phoenix-canned` | `llm.token_count.*` on Bifrost LLM children (`internal/observability/bifrost_usage.go`); Phoenix Settings → Models; host price sync. Polypus strips `gen_ai.usage.cost`. |
+| Cost in USD, top models by cost or tokens | Work, behavior engineer | `ingest-phoenix`, `phoenix-canned` | Ingest: Phoenix `costSummary` / `topModelsByCost` into `cost_usd_total` and `daily_model_cost`. Live: `llm.token_count.*` on Bifrost LLM children; Settings → Models; host price sync. Polypus strips `gen_ai.usage.cost`. |
 | Token usage (prompt, completion) | Work | `phoenix-canned` | Phoenix token widgets still include cache and reasoning. The landing chart is SQLite `token_prompt` and `token_completion` only. |
 | LLM errors over time | behavior engineer | `phoenix-canned` | Phoenix LLM error widgets; landing chart is SQLite `llm_error_count`. |
 | Tool spans and tool span errors | calling apps | `phoenix-canned`, empty until `client-emit` | Phoenix expects `openinference.span.kind` TOOL. Gateway maps only Bifrost `LLMCall` to LLM; other kinds become CHAIN (`internal/observability/bifrost_tracer.go`). |
@@ -123,7 +138,7 @@ Success they would point at: which model was cheaper, where the trajectory went 
 | Leaf hop latency (max, mean) | `traces`, `prometheus` | SQLite `hop_max_ms` and `hop_sum_ms`/`hop_count`; live LLM span duration and `switchyard_model_call_latency_ms{model}` stay in Phoenix/Prometheus |
 | Interventions (reasoning merge, SSE drop) | `traces` | Event `polypus.intervention`, `polypus.intervention.code` (`internal/observability/intervention.go`) |
 | Stream rewrite or drop rate | `traces` | Event `polypus.bifrost.stream_chunk`, `polypus.stream.sse_action` (`forward`, `rewrite_usage`, `drop`) (`internal/observability/stream_chunk.go`) |
-| CHAIN inventory noise vs LLM inference | `traces` | CHAIN `polypus CLIENT GET` vs LLM `polypus.chat` / `polypus.router`; filter LLM for cost and failure views |
+| CHAIN inventory noise vs LLM inference | `ingest-hyperdx`, `traces` | HyperDX span counts into `chain_span_count` / `llm_span_count`; CHAIN `polypus CLIENT GET` vs LLM `polypus.chat` / `polypus.router` |
 | Failure dump | `snapshot` | `GET /debug/failures/<trace_id>` (olly JSON on disk under `logs/inference-failures/`) |
 
 ### Illustrative shape, not observed data
@@ -170,7 +185,7 @@ Success they would point at: one base URL, keys not on devices ([site/data/guide
 |-------|--------|--------|
 | One address reachable | `snapshot` | `GET /health` → `{"status":"ok"}` |
 | Backends up | `snapshot` | `GET /health/backends` |
-| Home-lab spend | `phoenix-canned` | Same Phoenix cost widgets as Work, scoped to the project |
+| Home-lab spend | `ingest-phoenix`, `phoenix-canned` | Same `cost_usd_total` ingest series as Work |
 | Traffic per device or per app | `no-signal` | `polypus admin-key generate --name` stores key names; names are not span attributes |
 | Keys off devices | `not-a-chart` | Deploy and keyring setup success |
 
@@ -203,8 +218,8 @@ Apps, agents, and n8n flows use `POLYPUS_BASE_URL`. Clients SHOULD send W3C `tra
 | Client TOOL or AGENT next to gateway LLM | `client-emit` | Phoenix TOOL widgets; gateway does not emit TOOL |
 | Client retries on 503 or 429 | `client-emit` | Gateway records the hop; retry count is client-side |
 | Time to first token | `traces` (gap) | Stream events have `polypus.stream.chunk_index`; no dedicated first-token metric |
-| Batch jobs | `traces` | `polypus.batch.create` (LLM kind); `polypus.batch.refresh` / `cancel` without OpenInference kind in `internal/gateway/batches/service.go` |
-| Speech, embeddings, SystemOne volume | `traces` | `polypus.speech`, `polypus.transcription`, `polypus.embeddings`, `polypus.systemone` |
+| Batch jobs | `ingest-hyperdx`, `traces` | Ingest: `batch_span_count`; spans `polypus.batch.*` |
+| Speech, embeddings, SystemOne volume | `ingest-hyperdx`, `traces` | Ingest: `speech_span_count`, `transcription_span_count`, `embeddings_span_count`, `systemone_span_count` |
 
 ### Illustrative shape, not observed data
 

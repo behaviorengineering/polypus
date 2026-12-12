@@ -187,6 +187,10 @@ func TestGatewayPhoenixBaseURLFromDeployEnv(t *testing.T) {
 	if !strings.Contains(got, "POLYPUS_DEPLOY_PHOENIX_BASE_URL") {
 		t.Fatalf("gateway PHOENIX_BASE_URL=%q, want POLYPUS_DEPLOY_PHOENIX_BASE_URL", got)
 	}
+	hdx := gateway.Environment["HYPERDX_BASE_URL"]
+	if !strings.Contains(hdx, "POLYPUS_DEPLOY_HYPERDX_BASE_URL") {
+		t.Fatalf("gateway HYPERDX_BASE_URL=%q, want POLYPUS_DEPLOY_HYPERDX_BASE_URL", hdx)
+	}
 }
 
 // TestStackFileModes checks the collector configs the containers read are 0644 and
