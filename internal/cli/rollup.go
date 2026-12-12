@@ -87,6 +87,37 @@ func newRollupCmd() *cobra.Command {
 	}
 	seed.Flags().IntVar(&seedDays, "days", 7, "Number of UTC days to write")
 
-	cmd.AddCommand(show, seed)
+	ingest := &cobra.Command{
+		Use:   "ingest",
+		Short: "Scrape Phoenix and HyperDX into the rollup database",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	ingestOnce := &cobra.Command{
+		Use:   "once",
+		Short: "Run one obs ingest scrape",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			path, err := config.ResolveRollupDBPath()
+			if err != nil {
+				return err
+			}
+			store, err := rollup.Config{Path: path, Clock: func() time.Time { return time.Now().UTC() }}.CreateStore()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = store.Close() }()
+			ing := rollup.BuildObsIngestFromEnv(store, nil, nil)
+			if ing == nil {
+				return derrors.New(derrors.CodeNotReady, "polypus rollup ingest once", "set PHOENIX_BASE_URL and/or HYPERDX_BASE_URL")
+			}
+			ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
+			defer cancel()
+			return ing.ScrapeOnce(ctx)
+		},
+	}
+	ingest.AddCommand(ingestOnce)
+
+	cmd.AddCommand(show, seed, ingest)
 	return cmd
 }

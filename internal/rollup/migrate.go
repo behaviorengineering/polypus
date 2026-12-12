@@ -3,16 +3,14 @@ package rollup
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
+	"strings"
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 
-// migrateV1 is the bootstrap schema. Later versions MUST be numbered statements
-// applied once via schema_migrations, not extra CREATE TABLE IF NOT EXISTS on every open.
 const migrateV1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
@@ -39,25 +37,66 @@ CREATE TABLE IF NOT EXISTS daily_rollup (
 );
 `
 
+var migrateV2Statements = []string{
+	`ALTER TABLE daily_rollup ADD COLUMN cost_usd_total REAL NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN chain_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN llm_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN batch_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN speech_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN transcription_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN embeddings_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN systemone_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN tool_span_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN tool_error_count INTEGER NOT NULL DEFAULT 0`,
+	`CREATE TABLE IF NOT EXISTS daily_model_cost (day TEXT NOT NULL, model TEXT NOT NULL, cost REAL NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, model))`,
+	`CREATE TABLE IF NOT EXISTS ingest_cursor (source TEXT NOT NULL PRIMARY KEY, last_end TEXT NOT NULL, last_ok TEXT NOT NULL)`,
+}
+
 func applyMigrations(ctx context.Context, db *sql.DB) error {
 	const op = "rollup.applyMigrations"
 	if _, err := db.ExecContext(ctx, migrateV1); err != nil {
 		return derrors.Wrap(err, derrors.CodeInternal, op, "migrate v1")
 	}
-	var got int
-	err := db.QueryRowContext(ctx, `SELECT version FROM schema_migrations WHERE version = ?`, schemaVersion).Scan(&got)
-	if errors.Is(err, sql.ErrNoRows) {
-		_, err = db.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))`, schemaVersion)
-		if err != nil {
-			return derrors.Wrap(err, derrors.CodeInternal, op, "record migration")
-		}
-		return nil
-	}
+	ver, err := currentSchemaVersion(ctx, db)
 	if err != nil {
-		return derrors.Wrap(err, derrors.CodeInternal, op, "read migration")
+		return err
 	}
-	if got != schemaVersion {
-		return derrors.New(derrors.CodeInternal, op, fmt.Sprintf("unexpected schema version %d", got))
+	if ver == 0 {
+		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (1, datetime('now'))`); err != nil {
+			return derrors.Wrap(err, derrors.CodeInternal, op, "record migration v1")
+		}
+		ver = 1
+	}
+	if ver < 2 {
+		for _, stmt := range migrateV2Statements {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				if isSQLiteDuplicateColumn(err) {
+					continue
+				}
+				return derrors.Wrap(err, derrors.CodeInternal, op, "migrate v2").With("stmt", stmt)
+			}
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (2, datetime('now'))`); err != nil {
+			return derrors.Wrap(err, derrors.CodeInternal, op, "record migration v2")
+		}
+		ver = 2
+	}
+	if ver != schemaVersion {
+		return derrors.New(derrors.CodeInternal, op, fmt.Sprintf("unexpected schema version %d", ver))
 	}
 	return nil
+}
+
+func currentSchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+	const op = "rollup.currentSchemaVersion"
+	var ver int
+	err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&ver)
+	if err != nil {
+		return 0, derrors.Wrap(err, derrors.CodeInternal, op, "read migration")
+	}
+	return ver, nil
+}
+
+func isSQLiteDuplicateColumn(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "duplicate column name")
 }

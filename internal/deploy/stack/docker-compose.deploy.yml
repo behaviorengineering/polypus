@@ -54,6 +54,7 @@ services:
       POLYPUS_OTLP_ENDPOINT: ${POLYPUS_DEPLOY_OTLP_ENDPOINT?run through polypus deploy}
       # Host price sync (Phoenix Settings → Models). Empty when observability is off.
       PHOENIX_BASE_URL: ${POLYPUS_DEPLOY_PHOENIX_BASE_URL:-}
+      HYPERDX_BASE_URL: ${POLYPUS_DEPLOY_HYPERDX_BASE_URL:-}
       POLYPUS_PHOENIX: "false"
       POLYPUS_FAILURE_DUMP_DIR: /var/lib/polypus/inference-failures
       POLYPUS_MODELS_ALLOW_OVERLAY: /var/lib/polypus/state/models-allow-overlay.yaml

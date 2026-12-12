@@ -70,25 +70,48 @@ type dayRow struct {
 	FailOpenTotal   int64
 }
 
+// IngestSpanCounts are HyperDX window deltas for one UTC day.
+type IngestSpanCounts struct {
+	Chain         int64
+	LLM           int64
+	Batch         int64
+	Speech        int64
+	Transcription int64
+	Embeddings    int64
+	SystemOne     int64
+	Tool          int64
+	ToolError     int64
+}
+
 // DaySnapshot is one persisted UTC day for JSON export.
 type DaySnapshot struct {
-	Day             string `json:"day"`
-	CheapCount      int64  `json:"cheap_count"`
-	StrongCount     int64  `json:"strong_count"`
-	OtherCount      int64  `json:"other_count"`
-	TokenPrompt     int64  `json:"token_prompt"`
-	TokenCompletion int64  `json:"token_completion"`
-	TokenTotal      int64  `json:"token_total"`
-	FailCloudflare  int64  `json:"fail_cloudflare"`
-	FailPolypusBrk  int64  `json:"fail_polypus_breaker"`
-	FailSwitchyard  int64  `json:"fail_switchyard"`
-	FailLeaf        int64  `json:"fail_leaf"`
-	HopCount        int64  `json:"hop_count"`
-	HopSumMs        int64  `json:"hop_sum_ms"`
-	HopMaxMs        int64  `json:"hop_max_ms"`
-	LLMErrorCount   int64  `json:"llm_error_count"`
-	TraceCount      int64  `json:"trace_count"`
-	FailOpenTotal   int64  `json:"fail_open_total"`
+	Day                    string  `json:"day"`
+	CheapCount             int64   `json:"cheap_count"`
+	StrongCount            int64   `json:"strong_count"`
+	OtherCount             int64   `json:"other_count"`
+	TokenPrompt            int64   `json:"token_prompt"`
+	TokenCompletion        int64   `json:"token_completion"`
+	TokenTotal             int64   `json:"token_total"`
+	FailCloudflare         int64   `json:"fail_cloudflare"`
+	FailPolypusBrk         int64   `json:"fail_polypus_breaker"`
+	FailSwitchyard         int64   `json:"fail_switchyard"`
+	FailLeaf               int64   `json:"fail_leaf"`
+	HopCount               int64   `json:"hop_count"`
+	HopSumMs               int64   `json:"hop_sum_ms"`
+	HopMaxMs               int64   `json:"hop_max_ms"`
+	LLMErrorCount          int64   `json:"llm_error_count"`
+	TraceCount             int64   `json:"trace_count"`
+	FailOpenTotal          int64   `json:"fail_open_total"`
+	CostUSDTotal           float64 `json:"cost_usd_total"`
+	ChainSpanCount         int64   `json:"chain_span_count"`
+	LLMSpanCount           int64   `json:"llm_span_count"`
+	BatchSpanCount         int64   `json:"batch_span_count"`
+	SpeechSpanCount        int64   `json:"speech_span_count"`
+	TranscriptionSpanCount int64   `json:"transcription_span_count"`
+	EmbeddingsSpanCount    int64   `json:"embeddings_span_count"`
+	SystemOneSpanCount     int64   `json:"systemone_span_count"`
+	ToolSpanCount          int64   `json:"tool_span_count"`
+	ToolErrorCount         int64   `json:"tool_error_count"`
 }
 
 // CreateStore opens the rollup database at cfg.Path.
@@ -179,6 +202,14 @@ func (s *Store) flushBounded(parent context.Context) {
 
 func (s *Store) utcDay() string {
 	return s.clock().UTC().Format("2006-01-02")
+}
+
+// NowUTC is the store clock in UTC (used by obs ingest).
+func (s *Store) NowUTC() time.Time {
+	if s == nil {
+		return time.Now().UTC()
+	}
+	return s.clock().UTC()
 }
 
 func (s *Store) resetDayLocked(day string) {
@@ -371,7 +402,10 @@ SELECT day, cheap_count, strong_count, other_count,
 	token_prompt, token_completion, token_total,
 	fail_cloudflare, fail_polypus_breaker, fail_switchyard, fail_leaf,
 	hop_count, hop_sum_ms, hop_max_ms,
-	llm_error_count, trace_count, fail_open_total
+	llm_error_count, trace_count, fail_open_total,
+	cost_usd_total, chain_span_count, llm_span_count, batch_span_count,
+	speech_span_count, transcription_span_count, embeddings_span_count,
+	systemone_span_count, tool_span_count, tool_error_count
 FROM daily_rollup
 ORDER BY day DESC
 LIMIT ?
@@ -390,6 +424,9 @@ LIMIT ?
 			&d.FailCloudflare, &d.FailPolypusBrk, &d.FailSwitchyard, &d.FailLeaf,
 			&d.HopCount, &d.HopSumMs, &d.HopMaxMs,
 			&d.LLMErrorCount, &d.TraceCount, &d.FailOpenTotal,
+			&d.CostUSDTotal, &d.ChainSpanCount, &d.LLMSpanCount, &d.BatchSpanCount,
+			&d.SpeechSpanCount, &d.TranscriptionSpanCount, &d.EmbeddingsSpanCount,
+			&d.SystemOneSpanCount, &d.ToolSpanCount, &d.ToolErrorCount,
 		); err != nil {
 			return nil, derrors.Wrap(err, derrors.CodeInternal, "rollup.ListDays", "scan")
 		}

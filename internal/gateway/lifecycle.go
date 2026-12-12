@@ -142,6 +142,14 @@ func prepare(ctx, refreshCtx context.Context, g *gatewayHandler, opts config.Ser
 				}
 			}
 		}
+		if ing := rollup.BuildObsIngestFromEnv(g.rollup, g.policies, g.log); ing != nil {
+			waitIngest := ing.RunLoop(refreshCtx, rollup.ParseObsIngestInterval())
+			prev := wait
+			wait = func() {
+				prev()
+				waitIngest()
+			}
+		}
 	}
 	return wait, nil
 }

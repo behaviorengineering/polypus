@@ -142,8 +142,14 @@ func TestComposeEnvPhoenixBaseURLFollowsObservability(t *testing.T) {
 	if !slices.Contains(on, "POLYPUS_DEPLOY_PHOENIX_BASE_URL="+phoenixEndpoint) {
 		t.Fatalf("observability on: %v", on)
 	}
+	if !slices.Contains(on, "POLYPUS_DEPLOY_HYPERDX_BASE_URL="+hyperdxEndpoint) {
+		t.Fatalf("observability on hyperdx: %v", on)
+	}
 	off := composeEnv(Options{}, plan{}, "/serve")
 	if !slices.Contains(off, "POLYPUS_DEPLOY_PHOENIX_BASE_URL=") {
 		t.Fatalf("observability off must clear the Phoenix URL: %v", off)
+	}
+	if !slices.Contains(off, "POLYPUS_DEPLOY_HYPERDX_BASE_URL=") {
+		t.Fatalf("observability off hyperdx: %v", off)
 	}
 }

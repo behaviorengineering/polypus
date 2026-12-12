@@ -40,6 +40,8 @@ const collectorEndpoint = "http://" + stack.ServiceOtelcol + ":4317" // NOSONAR:
 // the observability profile runs. Empty composeEnv leaves host price sync off.
 const phoenixEndpoint = "http://" + stack.ServicePhoenix + ":6006" // NOSONAR: compose-network service address; no host port is published.
 
+const hyperdxEndpoint = "http://" + stack.ServiceHyperDX + ":8080" // NOSONAR: compose-network service address; no host port is published.
+
 // reloadServices are force-recreated after compose up so bind-mounted files
 // (gateway YAML, otelcol config, Tailscale serve.json) reload on Windows. Only
 // services that run are listed.
@@ -394,13 +396,14 @@ func withDiagnostics(ctx context.Context, opts Options, cc compose.Client, err e
 // is passed to each docker command, never set in this process's environment; the
 // secrets reach compose only through the dotenv files Export writes.
 func composeEnv(opts Options, p plan, serveDir string) []string {
-	switchyard, endpoint, phoenix := "0", "", ""
+	switchyard, endpoint, phoenix, hyperdx := "0", "", "", ""
 	if p.services.Routers {
 		switchyard = "1"
 	}
 	if p.services.Observability {
 		endpoint = collectorEndpoint
 		phoenix = phoenixEndpoint
+		hyperdx = hyperdxEndpoint
 	}
 	return []string{
 		"POLYPUS_HOST_CONFIG=" + paths.DockerBindPath(p.gatewayPath),
@@ -409,6 +412,7 @@ func composeEnv(opts Options, p plan, serveDir string) []string {
 		"POLYPUS_SWITCHYARD=" + switchyard,
 		"POLYPUS_DEPLOY_OTLP_ENDPOINT=" + endpoint,
 		"POLYPUS_DEPLOY_PHOENIX_BASE_URL=" + phoenix,
+		"POLYPUS_DEPLOY_HYPERDX_BASE_URL=" + hyperdx,
 		// Always set, so an operator's own COMPOSE_PROFILES never leaks in; empty
 		// runs no optional profile.
 		"COMPOSE_PROFILES=" + composeProfiles(p.services),

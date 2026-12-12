@@ -224,7 +224,7 @@ docker compose down -v
 docker volume rm polypus-local_phoenix_data
 ```
 - Shared practice: skill `process-compose-docker` (cursor-packs)
-- Phoenix **cost UI**: Settings → Models (LiteLLM table plus custom name patterns). Pin **`arizephoenix/phoenix:version-22.1.0`** in `images.env` for cost tracking and GenAI-to-OpenInference conversion (not `version-5.8.0`).
+- Phoenix **cost UI**: Settings → Models (LiteLLM table plus custom name patterns). Pin **`arizephoenix/phoenix:version-23.0.0`** in `images.env` for cost tracking and GenAI-to-OpenInference conversion (not `version-5.8.0`). First boot on v23 runs a **PostgreSQL migration** (ingestion pauses until it finishes); see [Phoenix 23 migration](https://arize.com/docs/phoenix/release-notes/12-2026/phoenix-23-project-evaluators-and-decisions).
 - Polypus emits **`llm.token_count.*`** and Bifrost **`gen_ai.usage.*`** token details on **Bifrost LLM child spans** under the same trace as `polypus.chat`; it does **not** emit `gen_ai.usage.cost` or `bifrost.cost.*` (Phoenix owns dollar **estimates**; Bifrost catalog is not wired).
 - **OpenRouter** rows in Phoenix are **estimates** only: the invoice depends on which provider OpenRouter routed to, not on the request slug alone.
 - Custom Phoenix model patterns: needed for `cf_local` / `@cf/...` and MLX slugs that LiteLLM does not match out of the box.
