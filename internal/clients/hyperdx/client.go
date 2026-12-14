@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,11 +19,15 @@ import (
 )
 
 const (
-	opCreate   = "hyperdx.CreateClient"
-	opSearch   = "hyperdx.SearchCount"
-	maxBody    = 4 << 20
-	maxResults = 10000
+	opCreate     = "hyperdx.CreateClient"
+	opSearch     = "hyperdx.SearchCount"
+	opClickhouse = "hyperdx.ClickhouseCount"
+	maxBody      = 4 << 20
+	maxResults   = 10000
+	tracesTable  = "default.otel_traces"
 )
+
+var errSearchAPIMissing = errors.New("hyperdx search api missing")
 
 // Config is HyperDX API access.
 type Config struct {
@@ -48,7 +54,7 @@ func (c Config) CreateClient() (*Client, error) {
 	}, nil
 }
 
-// Client calls HyperDX search v2.
+// Client calls HyperDX search v2, then ClickHouse proxy on ClickStack 2.47.
 type Client struct {
 	baseURL  string
 	apiKey   string
@@ -57,6 +63,8 @@ type Client struct {
 
 	traceSourceID string
 	traceSourceAt time.Time
+	connectionID  string
+	connectionAt  time.Time
 }
 
 type searchPayload struct {
@@ -89,6 +97,29 @@ func (c *Client) Count(ctx context.Context, start, end time.Time, where string) 
 	if ctx == nil {
 		return 0, derrors.New(derrors.CodeInvalid, op, "context required")
 	}
+	if _, ok := ctx.Deadline(); !ok {
+		return 0, derrors.New(derrors.CodeInvalid, op, "deadline required")
+	}
+	n, err := c.countSearchV2(ctx, start, end, where)
+	if err == nil {
+		return n, nil
+	}
+	if !isSearchAPIMissing(err) {
+		return 0, err
+	}
+	n, chErr := c.countClickhouse(ctx, start, end, where)
+	if chErr != nil {
+		return 0, derrors.Wrap(chErr, derrors.CodeOr(chErr, derrors.CodeUnavailable), op, "clickhouse proxy after search missing")
+	}
+	return n, nil
+}
+
+func isSearchAPIMissing(err error) bool {
+	return errors.Is(err, errSearchAPIMissing)
+}
+
+func (c *Client) countSearchV2(ctx context.Context, start, end time.Time, where string) (int, error) {
+	const op = opSearch
 	sourceID, err := c.traceSource(ctx)
 	if err != nil {
 		return 0, err
@@ -110,9 +141,7 @@ func (c *Client) Count(ctx context.Context, start, end time.Time, where string) 
 		return 0, derrors.Wrap(err, derrors.CodeInternal, op, "request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
-	}
+	c.setAuth(req)
 	resp, err := c.do(ctx, req)
 	if err != nil {
 		outbound.CloseResponse(resp)
@@ -127,7 +156,7 @@ func (c *Client) Count(ctx context.Context, start, end time.Time, where string) 
 		return 0, derrors.New(derrors.CodeUnavailable, op, "hyperdx unauthorized")
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return 0, derrors.New(derrors.CodeUnavailable, op, "hyperdx search api missing")
+		return 0, derrors.Wrap(errSearchAPIMissing, derrors.CodeUnavailable, op, "hyperdx search api missing")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return 0, derrors.New(httpx.StatusCode(resp.StatusCode), op, "hyperdx search http").
@@ -138,6 +167,124 @@ func (c *Client) Count(ctx context.Context, start, end time.Time, where string) 
 		return 0, derrors.Wrap(err, derrors.CodeUnavailable, op, "decode")
 	}
 	return len(rows), nil
+}
+
+func (c *Client) countClickhouse(ctx context.Context, start, end time.Time, where string) (int, error) {
+	const op = opClickhouse
+	sql, err := clickhouseCountSQL(start, end, where)
+	if err != nil {
+		return 0, err
+	}
+	connID, err := c.clickhouseConnection(ctx)
+	if err != nil {
+		return 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/clickhouse-proxy", strings.NewReader(sql))
+	if err != nil {
+		return 0, derrors.Wrap(err, derrors.CodeInternal, op, "request")
+	}
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("x-hyperdx-connection-id", connID)
+	c.setAuth(req)
+	resp, err := c.do(ctx, req)
+	if err != nil {
+		outbound.CloseResponse(resp)
+		return 0, derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "post")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := httpx.ReadCapped(resp.Body, maxBody, op)
+	if err != nil {
+		return 0, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, derrors.New(derrors.CodeUnavailable, op, "hyperdx clickhouse proxy missing")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return 0, derrors.New(httpx.StatusCode(resp.StatusCode), op, "clickhouse proxy http").
+			With("body", httpx.Truncate(string(raw), 200))
+	}
+	n, err := parseClickhouseCount(raw)
+	if err != nil {
+		return 0, derrors.Wrap(err, derrors.CodeUnavailable, op, "parse count")
+	}
+	return n, nil
+}
+
+func clickhouseCountSQL(start, end time.Time, where string) (string, error) {
+	const op = opClickhouse
+	w := strings.TrimSpace(where)
+	if w == "" {
+		w = "1"
+	}
+	if strings.Contains(w, ";") || strings.Contains(w, "--") || strings.Contains(w, "/*") {
+		return "", derrors.New(derrors.CodeInvalid, op, "unsafe where")
+	}
+	w = strings.ReplaceAll(w, "openinference_span_kind", "SpanAttributes['openinference.span.kind']")
+	w = strings.ReplaceAll(w, "StatusCode = 'ERROR'", "upperUTF8(StatusCode) = 'ERROR'")
+	startLit := start.UTC().Format("2006-01-02 15:04:05.000000000")
+	endLit := end.UTC().Format("2006-01-02 15:04:05.000000000")
+	return fmt.Sprintf(
+		"SELECT count() FROM %s WHERE Timestamp >= parseDateTime64BestEffort('%s', 9, 'UTC') AND Timestamp < parseDateTime64BestEffort('%s', 9, 'UTC') AND (%s)",
+		tracesTable, startLit, endLit, w,
+	), nil
+}
+
+func parseClickhouseCount(raw []byte) (int, error) {
+	s := strings.TrimSpace(string(raw))
+	if s == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("clickhouse count %q: %w", s, err)
+	}
+	return n, nil
+}
+
+func (c *Client) clickhouseConnection(ctx context.Context) (string, error) {
+	const op = opClickhouse
+	if c.connectionID != "" && time.Since(c.connectionAt) < 10*time.Minute {
+		return c.connectionID, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/connections", nil)
+	if err != nil {
+		return "", derrors.Wrap(err, derrors.CodeInternal, op, "request")
+	}
+	c.setAuth(req)
+	resp, err := c.do(ctx, req)
+	if err != nil {
+		outbound.CloseResponse(resp)
+		return "", derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "connections")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if readErr != nil {
+		return "", derrors.Wrap(readErr, derrors.CodeUnavailable, op, "read connections")
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return "", derrors.New(derrors.CodeUnavailable, op, "hyperdx connections missing")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", derrors.New(httpx.StatusCode(resp.StatusCode), op, "connections http")
+	}
+	conns, err := decodeListOrData[source](raw)
+	if err != nil {
+		return "", derrors.Wrap(err, derrors.CodeUnavailable, op, "decode connections")
+	}
+	for _, row := range conns {
+		if id := row.sourceID(); id != "" {
+			c.connectionID = id
+			c.connectionAt = time.Now()
+			return id, nil
+		}
+	}
+	return "", derrors.New(derrors.CodeUnavailable, op, "no clickhouse connection")
+}
+
+func (c *Client) setAuth(req *http.Request) {
+	if c.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
 }
 
 func (c *Client) traceSource(ctx context.Context) (string, error) {
