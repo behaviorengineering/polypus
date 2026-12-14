@@ -241,9 +241,9 @@ pre.graph-note { margin: 0; flex: 1; padding: 0.75rem; border: 1px solid var(--l
   var concernOrder = [
     ['phoenix-metrics', 'Phoenix Metrics', 'Cost by model and latency percentiles live in Phoenix. Token and trace counts below are daily gateway rollup totals, not Phoenix widgets.'],
     ['work', 'Work', 'Track whether easy turns stay cheap, hard turns escalate to strong models, and token spend stays inside allowance.'],
-    ['behavior-engineer', 'Behavior engineer', 'Inspect composed model behaviors, hop latencies, stream rewrites, and failure dumps.'],
+    ['behavior-engineer', 'Behavior engineer', 'Inspect hop latencies, stream rewrites, and failures by layer.'],
     ['home', 'Home', 'Verify single-address reachability, backend availability, and key isolation across devices.'],
-    ['apps', 'Apps that call Polypus', 'End-to-end trace joins, client tool spans, retry behavior, and multimodal volumes from calling agents.']
+    ['apps', 'Apps that call Polypus', 'Batch, speech, embeddings, and SystemOne volumes from calling agents.']
   ];
   function hasSeriesPoints(card) {
     var list = card.series || [];

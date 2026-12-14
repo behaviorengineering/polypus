@@ -23,10 +23,9 @@ const (
 )
 
 const (
-	graphStatusEmpty     = "empty"
-	graphStatusLive      = "live"
-	graphStatusLongTerm  = "long-term"
-	graphStatusNotAChart = "not-a-chart"
+	graphStatusEmpty    = "empty"
+	graphStatusLive     = "live"
+	graphStatusLongTerm = "long-term"
 )
 
 const (
@@ -95,7 +94,6 @@ var catalogRows = []catalogRow{
 	{Title: "Span, trace, session annotation scores", Concern: concernPhoenixMetrics, Description: "Human and automated evaluation scores recorded on traces in Phoenix."},
 	{Title: "Cheap vs strong mix over time", Concern: concernWork, Description: "Daily hop counts on cheap, strong, and other downstream models (router efficient vs capable leaves)."},
 	{Title: "Spend on a real trajectory", Concern: concernWork, Description: "Daily USD by downstream model from Phoenix topModelsByCost (daily_model_cost), not a single trace."},
-	{Title: "Allowance remaining", Concern: concernWork, Description: "Estimated budget remaining against periodic organizational usage limits."},
 	{Title: "Escalation or classifier fail-open", Concern: concernWork, Description: "Daily classifier fail-open events, not a rate."},
 	{Title: "429 throttle vs 503 breaker", Concern: concernWork, Description: "HTTP 429 vs 503 is not in the gateway rollup. Failure layer counts are on Failures by layer over time."},
 	{Title: "Breaker board", Concern: concernWork, Description: "Live operational status and failure rate for all upstream provider endpoints."},
@@ -104,16 +102,9 @@ var catalogRows = []catalogRow{
 	{Title: "Interventions (reasoning merge, SSE drop)", Concern: concernBehaviorEngineer, Description: "Gateway interventions such as reasoning token merging or malformed SSE drops."},
 	{Title: "Stream rewrite or drop rate", Concern: concernBehaviorEngineer, Description: "Frequency of real-time stream chunk rewrites or dropped usage blocks."},
 	{Title: "CHAIN inventory noise vs LLM inference", Concern: concernBehaviorEngineer, Description: "Background client polling overhead compared to actual inference traffic."},
-	{Title: "Failure dump", Concern: concernBehaviorEngineer, Description: "Durable debug snapshots recorded on disk for failed inference traces."},
 	{Title: "One address reachable", Concern: concernHome, Description: "Liveness of the unified gateway endpoint on your Tailscale network."},
 	{Title: "Backends up", Concern: concernHome, Description: "Health check probes across local and remote model provider backends."},
 	{Title: "Home-lab spend", Concern: concernHome, Description: "Phoenix cost widgets for the project. The gateway rollup is gateway-wide tokens, not USD."},
-	{Title: "Traffic per device or per app", Concern: concernHome, Description: "Request volume segmented by client application or registered device."},
-	{Title: "Keys off devices", Concern: concernHome, Description: "Confirms provider credentials remain secured in the host OS keyring."},
-	{Title: "End-to-end trace join", Concern: concernApps, Description: "Trace continuity when calling apps forward standard W3C traceparent headers."},
-	{Title: "Client TOOL or AGENT next to gateway LLM", Concern: concernApps, Description: "Alignment of agent tool executions alongside gateway LLM spans."},
-	{Title: "Client retries on 503 or 429", Concern: concernApps, Description: "Downstream app retry frequency following gateway or upstream rate limits."},
-	{Title: "Time to first token", Concern: concernApps, Description: "Elapsed time before the first streaming response chunk reaches the caller."},
 	{Title: "Batch jobs", Concern: concernApps, Description: "Batch completion job creation, status refreshes, and cancellation volume."},
 	{Title: "Speech, embeddings, SystemOne volume", Concern: concernApps, Description: "Request traffic across audio, embedding, and decider API surfaces."},
 }
@@ -243,24 +234,15 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, modelC
 		return c
 	}
 	switch title {
-	case "Allowance remaining", "Traffic per device or per app":
-		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "no-signal: nothing recorded in the gateway yet"})
-	case "Keys off devices":
-		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusNotAChart, Message: "Deploy and keyring setup success"})
 	case "Tool spans and tool span errors":
 		return withLinks(setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
 			graphSeries{Name: "tool", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.ToolSpanCount) })},
 			graphSeries{Name: "tool_error", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.ToolErrorCount) })},
 		)), phoenix.toolSpans())
-	case "Client TOOL or AGENT next to gateway LLM":
-		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"}), phoenix.toolSpans())
 	case "Span, trace, session annotation scores":
 		return withLinks(setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
 			graphSeries{Name: "annotation_mean", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.AnnotationScoreMean })},
 		)), phoenix.metrics())
-	case "End-to-end trace join",
-		"Client retries on 503 or 429", "Time to first token":
-		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"})
 	case "Cost in USD, top models by cost or tokens":
 		return withLinks(setMeta(ingestUSDCard(id, title, days, hasIngestCursor)),
 			phoenix.metrics(), phoenix.downstreamSpans(), phoenix.llmSpans())
@@ -281,8 +263,6 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, modelC
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health/backends"})
 	case "Breaker board":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health/upstreams"})
-	case "Failure dump":
-		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, Message: "GET /debug/failures/<trace_id>"})
 	case "Trace latency percentiles":
 		return withLinks(setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
 			graphSeries{Name: "p50_ms", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.LatencyP50Ms })},
