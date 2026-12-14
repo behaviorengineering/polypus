@@ -85,8 +85,8 @@ func (c *Client) projectCost(ctx context.Context, projectID string, tr TimeRange
 		projectID = DefaultProjectRelayID
 	}
 	body, err := c.graphQL(ctx, projectCostQuery, map[string]any{
-		"id":        projectID,
-		"timeRange": tr,
+		gqlVarProjectID: projectID,
+		gqlVarTimeRange: tr,
 	})
 	if err != nil {
 		return costSummaryTotal{}, nil, err

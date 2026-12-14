@@ -15,9 +15,31 @@ const (
 
 // ModelCostRow is one model's cost for a UTC day.
 type ModelCostRow struct {
+	Day    string
 	Model  string
 	Cost   float64
 	Tokens int64
+}
+
+// PhoenixDayRollup is absolute Phoenix Metrics for one UTC day (SET, not ADD).
+type PhoenixDayRollup struct {
+	ChainInventory      int64
+	LLMSpans            int64
+	Batch               int64
+	Speech              int64
+	Transcription       int64
+	Embeddings          int64
+	SystemOne           int64
+	Tool                int64
+	ToolError           int64
+	LatencyP50Ms        float64
+	LatencyP90Ms        float64
+	LatencyP99Ms        float64
+	HTTP429             int64
+	HTTP503             int64
+	Intervention        int64
+	StreamDrop          int64
+	AnnotationScoreMean float64
 }
 
 // IngestCursor is the watermark for one ingest source.
@@ -41,6 +63,86 @@ ON CONFLICT(day) DO UPDATE SET cost_usd_total = excluded.cost_usd_total
 		return derrors.Wrap(err, derrors.CodeInternal, "rollup.SetCostUSD", "exec")
 	}
 	return nil
+}
+
+// SetPhoenixDayRollup sets Phoenix-derived daily columns for a UTC day.
+func (s *Store) SetPhoenixDayRollup(ctx context.Context, day string, d PhoenixDayRollup) error {
+	if s == nil {
+		return derrors.New(derrors.CodeInvalid, "rollup.SetPhoenixDayRollup", "store nil")
+	}
+	const q = `
+INSERT INTO daily_rollup (
+	day, chain_span_count, llm_span_count, batch_span_count,
+	speech_span_count, transcription_span_count, embeddings_span_count,
+	systemone_span_count, tool_span_count, tool_error_count,
+	latency_p50_ms, latency_p90_ms, latency_p99_ms,
+	http_429_count, http_503_count, intervention_count, stream_drop_count,
+	annotation_score_mean
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(day) DO UPDATE SET
+	chain_span_count = excluded.chain_span_count,
+	llm_span_count = excluded.llm_span_count,
+	batch_span_count = excluded.batch_span_count,
+	speech_span_count = excluded.speech_span_count,
+	transcription_span_count = excluded.transcription_span_count,
+	embeddings_span_count = excluded.embeddings_span_count,
+	systemone_span_count = excluded.systemone_span_count,
+	tool_span_count = excluded.tool_span_count,
+	tool_error_count = excluded.tool_error_count,
+	latency_p50_ms = excluded.latency_p50_ms,
+	latency_p90_ms = excluded.latency_p90_ms,
+	latency_p99_ms = excluded.latency_p99_ms,
+	http_429_count = excluded.http_429_count,
+	http_503_count = excluded.http_503_count,
+	intervention_count = excluded.intervention_count,
+	stream_drop_count = excluded.stream_drop_count,
+	annotation_score_mean = excluded.annotation_score_mean
+`
+	_, err := s.db.ExecContext(ctx, q,
+		day, d.ChainInventory, d.LLMSpans, d.Batch, d.Speech, d.Transcription, d.Embeddings,
+		d.SystemOne, d.Tool, d.ToolError,
+		d.LatencyP50Ms, d.LatencyP90Ms, d.LatencyP99Ms,
+		d.HTTP429, d.HTTP503, d.Intervention, d.StreamDrop, d.AnnotationScoreMean,
+	)
+	if err != nil {
+		return derrors.Wrap(err, derrors.CodeInternal, "rollup.SetPhoenixDayRollup", "exec")
+	}
+	return nil
+}
+
+// ListModelCosts returns model cost rows for recent UTC days (newest days first).
+func (s *Store) ListModelCosts(ctx context.Context, limitDays int) ([]ModelCostRow, error) {
+	if s == nil {
+		return nil, derrors.New(derrors.CodeInvalid, "rollup.ListModelCosts", "store nil")
+	}
+	if limitDays <= 0 {
+		limitDays = 30
+	}
+	const q = `
+SELECT day, model, cost, tokens
+FROM daily_model_cost
+WHERE day IN (
+	SELECT DISTINCT day FROM daily_model_cost ORDER BY day DESC LIMIT ?
+)
+ORDER BY day ASC, cost DESC
+`
+	rows, err := s.db.QueryContext(ctx, q, limitDays)
+	if err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInternal, "rollup.ListModelCosts", "query")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ModelCostRow
+	for rows.Next() {
+		var row ModelCostRow
+		if err := rows.Scan(&row.Day, &row.Model, &row.Cost, &row.Tokens); err != nil {
+			return nil, derrors.Wrap(err, derrors.CodeInternal, "rollup.ListModelCosts", "scan")
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, derrors.Wrap(err, derrors.CodeInternal, "rollup.ListModelCosts", "rows")
+	}
+	return out, nil
 }
 
 // AddIngestSpanCounts adds HyperDX span-count deltas for a UTC day.

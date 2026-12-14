@@ -15,10 +15,11 @@ import (
 	"github.com/behaviorengineering/polypus/internal/outbound"
 )
 
-// PhoenixCostClient loads project cost from Phoenix GraphQL.
-type PhoenixCostClient interface {
+// PhoenixIngestClient loads project cost and Phoenix Metrics from GraphQL.
+type PhoenixIngestClient interface {
 	CostSummary(ctx context.Context, projectID string, tr phoenix.TimeRange) (float64, error)
 	TopModelsByCost(ctx context.Context, projectID string, tr phoenix.TimeRange) ([]phoenix.TopModelCost, error)
+	DayMetrics(ctx context.Context, projectID string, tr phoenix.TimeRange) (phoenix.DayMetrics, error)
 }
 
 // HyperDXCountClient counts spans in HyperDX search.
@@ -28,7 +29,7 @@ type HyperDXCountClient interface {
 
 // ObsIngest polls Phoenix and HyperDX into SQLite rollups.
 type ObsIngest struct {
-	Phoenix PhoenixCostClient
+	Phoenix PhoenixIngestClient
 	HyperDX HyperDXCountClient
 	Store   *Store
 	Logger  *slog.Logger
@@ -40,7 +41,7 @@ type ObsIngestConfig struct {
 	PhoenixURL    string
 	HyperDXURL    string
 	HyperDXAPIKey string
-	PhoenixClient PhoenixCostClient
+	PhoenixClient PhoenixIngestClient
 	HyperDXClient HyperDXCountClient
 	Store         *Store
 	Logger        *slog.Logger
@@ -71,7 +72,7 @@ func (cfg ObsIngestConfig) CreateIngest() (*ObsIngest, error) {
 }
 
 // NewObsIngest builds an ingest with ready clients.
-func NewObsIngest(store *Store, phoenixC PhoenixCostClient, hyperdxC HyperDXCountClient, logger *slog.Logger) *ObsIngest {
+func NewObsIngest(store *Store, phoenixC PhoenixIngestClient, hyperdxC HyperDXCountClient, logger *slog.Logger) *ObsIngest {
 	if store == nil || (phoenixC == nil && hyperdxC == nil) {
 		return nil
 	}
@@ -112,7 +113,7 @@ func (o *ObsIngest) ScrapeOnce(ctx context.Context) error {
 			o.Logger.Warn("rollup: phoenix ingest", "err", err)
 		}
 	}
-	if o.HyperDX != nil {
+	if o.HyperDX != nil && o.Phoenix == nil {
 		if err := o.scrapeHyperDX(ctx, now); err != nil && o.Logger != nil {
 			o.Logger.Warn("rollup: hyperdx ingest", "err", err)
 		}
@@ -122,7 +123,6 @@ func (o *ObsIngest) ScrapeOnce(ctx context.Context) error {
 
 func (o *ObsIngest) scrapePhoenix(ctx context.Context, now time.Time) error {
 	const op = "rollup.scrapePhoenix"
-	today := now.Format("2006-01-02")
 	for i := 0; i < 8; i++ {
 		day := now.AddDate(0, 0, -i).Format("2006-01-02")
 		tr, err := phoenix.UTCDayTimeRange(day)
@@ -136,27 +136,52 @@ func (o *ObsIngest) scrapePhoenix(ctx context.Context, now time.Time) error {
 		if err := o.Store.SetCostUSD(ctx, day, cost); err != nil {
 			return err
 		}
-	}
-	tr, err := phoenix.UTCDayTimeRange(today)
-	if err != nil {
-		return err
-	}
-	models, err := o.Phoenix.TopModelsByCost(ctx, o.Project, tr)
-	if err != nil {
-		return derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "topModels")
-	}
-	rows := make([]ModelCostRow, 0, len(models))
-	for _, m := range models {
-		rows = append(rows, ModelCostRow{Model: m.Name, Cost: m.Cost, Tokens: m.Tokens})
-	}
-	if err := o.Store.ReplaceModelCostsForDay(ctx, today, rows); err != nil {
-		return err
+		metrics, err := o.Phoenix.DayMetrics(ctx, o.Project, tr)
+		if err != nil {
+			return derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "dayMetrics")
+		}
+		if err := o.Store.SetPhoenixDayRollup(ctx, day, phoenixMetricsToRollup(metrics)); err != nil {
+			return err
+		}
+		models, err := o.Phoenix.TopModelsByCost(ctx, o.Project, tr)
+		if err != nil {
+			return derrors.Wrap(err, derrors.CodeOr(err, derrors.CodeUnavailable), op, "topModels")
+		}
+		rows := make([]ModelCostRow, 0, len(models))
+		for _, m := range models {
+			rows = append(rows, ModelCostRow{Model: m.Name, Cost: m.Cost, Tokens: m.Tokens})
+		}
+		if err := o.Store.ReplaceModelCostsForDay(ctx, day, rows); err != nil {
+			return err
+		}
 	}
 	return o.Store.SetIngestCursor(ctx, IngestCursor{
 		Source:  IngestSourcePhoenix,
 		LastEnd: now.Format(time.RFC3339),
 		LastOK:  now.Format(time.RFC3339),
 	})
+}
+
+func phoenixMetricsToRollup(m phoenix.DayMetrics) PhoenixDayRollup {
+	return PhoenixDayRollup{
+		ChainInventory:      m.ChainInventory,
+		LLMSpans:            m.LLMSpans,
+		Batch:               m.Batch,
+		Speech:              m.Speech,
+		Transcription:       m.Transcription,
+		Embeddings:          m.Embeddings,
+		SystemOne:           m.SystemOne,
+		Tool:                m.Tool,
+		ToolError:           m.ToolError,
+		LatencyP50Ms:        m.LatencyP50Ms,
+		LatencyP90Ms:        m.LatencyP90Ms,
+		LatencyP99Ms:        m.LatencyP99Ms,
+		HTTP429:             m.HTTP429,
+		HTTP503:             m.HTTP503,
+		Intervention:        m.Intervention,
+		StreamDrop:          m.StreamDrop,
+		AnnotationScoreMean: m.AnnotationMean,
+	}
 }
 
 func (o *ObsIngest) scrapeHyperDX(ctx context.Context, now time.Time) error {
@@ -205,6 +230,12 @@ func (o *ObsIngest) RunLoop(ctx context.Context, interval time.Duration) func() 
 	go func() {
 		defer wg.Done()
 		defer tick.Stop()
+		scrape := func() {
+			scrapeCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			_ = o.ScrapeOnce(scrapeCtx)
+			cancel()
+		}
+		scrape()
 		for {
 			select {
 			case <-ctx.Done():
@@ -212,9 +243,7 @@ func (o *ObsIngest) RunLoop(ctx context.Context, interval time.Duration) func() 
 			case <-done:
 				return
 			case <-tick.C:
-				scrapeCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-				_ = o.ScrapeOnce(scrapeCtx)
-				cancel()
+				scrape()
 			}
 		}
 	}()

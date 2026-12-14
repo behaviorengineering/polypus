@@ -9,7 +9,7 @@ import (
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 const migrateV1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -52,6 +52,17 @@ var migrateV2Statements = []string{
 	`CREATE TABLE IF NOT EXISTS ingest_cursor (source TEXT NOT NULL PRIMARY KEY, last_end TEXT NOT NULL, last_ok TEXT NOT NULL)`,
 }
 
+var migrateV3Statements = []string{
+	`ALTER TABLE daily_rollup ADD COLUMN latency_p50_ms REAL NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN latency_p90_ms REAL NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN latency_p99_ms REAL NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN http_429_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN http_503_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN intervention_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN stream_drop_count INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE daily_rollup ADD COLUMN annotation_score_mean REAL NOT NULL DEFAULT 0`,
+}
+
 func applyMigrations(ctx context.Context, db *sql.DB) error {
 	const op = "rollup.applyMigrations"
 	if _, err := db.ExecContext(ctx, migrateV1); err != nil {
@@ -80,6 +91,20 @@ func applyMigrations(ctx context.Context, db *sql.DB) error {
 			return derrors.Wrap(err, derrors.CodeInternal, op, "record migration v2")
 		}
 		ver = 2
+	}
+	if ver < 3 {
+		for _, stmt := range migrateV3Statements {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				if isSQLiteDuplicateColumn(err) {
+					continue
+				}
+				return derrors.Wrap(err, derrors.CodeInternal, op, "migrate v3").With("stmt", stmt)
+			}
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (3, datetime('now'))`); err != nil {
+			return derrors.Wrap(err, derrors.CodeInternal, op, "record migration v3")
+		}
+		ver = 3
 	}
 	if ver != schemaVersion {
 		return derrors.New(derrors.CodeInternal, op, fmt.Sprintf("unexpected schema version %d", ver))
