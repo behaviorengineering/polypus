@@ -87,14 +87,14 @@ type catalogRow struct {
 // catalogRows is the union of graph row titles in docs/observability-graphs.md.
 var catalogRows = []catalogRow{
 	{Title: "Traces over time", Concern: concernPhoenixMetrics, Description: "Daily LLM hops counted in the gateway rollup, not Phoenix span volume."},
-	{Title: "Trace latency percentiles", Concern: concernPhoenixMetrics, Description: "p50, p90, and p99 live in Phoenix Metrics. The gateway rollup does not store percentiles."},
+	{Title: "Trace latency percentiles", Concern: concernPhoenixMetrics, Description: "Daily p50, p90, and p99 milliseconds from Phoenix ingest (latency_p50_ms, latency_p90_ms, latency_p99_ms)."},
 	{Title: "Cost in USD, top models by cost or tokens", Concern: concernPhoenixMetrics, Description: "Daily USD from Phoenix ingest (cost_usd_total) and top models in daily_model_cost. Live Phoenix Metrics still splits by downstream model."},
 	{Title: "Token usage (prompt, completion)", Concern: concernPhoenixMetrics, Description: "Daily prompt and completion tokens in the gateway rollup. Cache and reasoning tokens are not stored."},
 	{Title: "LLM errors over time", Concern: concernPhoenixMetrics, Description: "Daily hops recorded with a polypus.failure.layer value."},
 	{Title: "Tool spans and tool span errors", Concern: concernPhoenixMetrics, Description: "Function and tool execution spans emitted by downstream client apps."},
 	{Title: "Span, trace, session annotation scores", Concern: concernPhoenixMetrics, Description: "Human and automated evaluation scores recorded on traces in Phoenix."},
 	{Title: "Cheap vs strong mix over time", Concern: concernWork, Description: "Daily hop counts on cheap, strong, and other downstream models (router efficient vs capable leaves)."},
-	{Title: "Spend on a real trajectory", Concern: concernWork, Description: "Phoenix traces split spend by polypus.downstream_model. The gateway rollup is not per trajectory and not USD."},
+	{Title: "Spend on a real trajectory", Concern: concernWork, Description: "Daily USD by downstream model from Phoenix topModelsByCost (daily_model_cost), not a single trace."},
 	{Title: "Allowance remaining", Concern: concernWork, Description: "Estimated budget remaining against periodic organizational usage limits."},
 	{Title: "Escalation or classifier fail-open", Concern: concernWork, Description: "Daily classifier fail-open events, not a rate."},
 	{Title: "429 throttle vs 503 breaker", Concern: concernWork, Description: "HTTP 429 vs 503 is not in the gateway rollup. Failure layer counts are on Failures by layer over time."},
@@ -145,7 +145,12 @@ func (g *gatewayHandler) serveGraphs(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.Reverse(days)
 	hasIngest, _ := g.rollup.HasIngestCursor(ctx)
-	cards := buildCatalogCards(days, newPhoenixLinkBase(r), hasIngest)
+	modelCosts, err := g.rollup.ListModelCosts(ctx, 30)
+	if err != nil {
+		g.writeHandlerError(w, r, err)
+		return
+	}
+	cards := buildCatalogCards(days, modelCosts, newPhoenixLinkBase(r), hasIngest)
 	if r.Method == http.MethodHead {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -154,10 +159,10 @@ func (g *gatewayHandler) serveGraphs(w http.ResponseWriter, r *http.Request) {
 	g.writeJSON(w, http.StatusOK, graphsPayload{Cards: cards})
 }
 
-func buildCatalogCards(days []rollup.DaySnapshot, phoenix phoenixLinkBase, hasIngestCursor bool) []graphCard {
+func buildCatalogCards(days []rollup.DaySnapshot, modelCosts []rollup.ModelCostRow, phoenix phoenixLinkBase, hasIngestCursor bool) []graphCard {
 	out := make([]graphCard, 0, len(catalogRows))
 	for _, row := range catalogRows {
-		out = append(out, cardForTitle(row.Title, row.Concern, row.Description, days, phoenix, hasIngestCursor))
+		out = append(out, cardForTitle(row.Title, row.Concern, row.Description, days, modelCosts, phoenix, hasIngestCursor))
 	}
 	return out
 }
@@ -224,7 +229,7 @@ func withLinks(c graphCard, links ...graphLink) graphCard {
 	return c
 }
 
-func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoenix phoenixLinkBase, hasIngestCursor bool) graphCard {
+func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, modelCosts []rollup.ModelCostRow, phoenix phoenixLinkBase, hasIngestCursor bool) graphCard {
 	id := strings.ToLower(strings.ReplaceAll(title, " ", "-"))
 	id = strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
@@ -249,21 +254,27 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoeni
 		)), phoenix.toolSpans())
 	case "Client TOOL or AGENT next to gateway LLM":
 		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"}), phoenix.toolSpans())
-	case "Span, trace, session annotation scores",
-		"End-to-end trace join",
+	case "Span, trace, session annotation scores":
+		return withLinks(setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "annotation_mean", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.AnnotationScoreMean })},
+		)), phoenix.metrics())
+	case "End-to-end trace join",
 		"Client retries on 503 or 429", "Time to first token":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Requires client-emit spans or app-side data"})
 	case "Cost in USD, top models by cost or tokens":
 		return withLinks(setMeta(ingestUSDCard(id, title, days, hasIngestCursor)),
 			phoenix.metrics(), phoenix.downstreamSpans(), phoenix.llmSpans())
 	case "Spend on a real trajectory":
-		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores gateway-wide tokens, not USD."}),
+		return withLinks(setMeta(ingestModelCostCard(id, title, days, modelCosts, hasIngestCursor)),
 			phoenix.metrics(), phoenix.downstreamSpans())
 	case "Home-lab spend":
 		return withLinks(setMeta(ingestUSDCard(id, title, days, hasIngestCursor)),
 			phoenix.metrics(), phoenix.downstreamSpans())
 	case "429 throttle vs 503 breaker":
-		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores failure layer, not HTTP 429 vs 503. See Failures by layer over time."})
+		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "http_429", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.HTTP429Count) })},
+			graphSeries{Name: "http_503", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.HTTP503Count) })},
+		))
 	case "One address reachable":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, PollHref: "/health"})
 	case "Backends up":
@@ -273,10 +284,19 @@ func cardForTitle(title, concern, desc string, days []rollup.DaySnapshot, phoeni
 	case "Failure dump":
 		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusLive, Message: "GET /debug/failures/<trace_id>"})
 	case "Trace latency percentiles":
-		return withLinks(setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only (Phoenix/HyperDX)"}),
-			phoenix.metrics())
-	case "Interventions (reasoning merge, SSE drop)", "Stream rewrite or drop rate":
-		return setMeta(graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only (Phoenix/HyperDX)"})
+		return withLinks(setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "p50_ms", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.LatencyP50Ms })},
+			graphSeries{Name: "p90_ms", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.LatencyP90Ms })},
+			graphSeries{Name: "p99_ms", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return d.LatencyP99Ms })},
+		)), phoenix.metrics())
+	case "Interventions (reasoning merge, SSE drop)":
+		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "intervention", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.InterventionCount) })},
+		))
+	case "Stream rewrite or drop rate":
+		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
+			graphSeries{Name: "stream_drop", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.StreamDropCount) })},
+		))
 	case "CHAIN inventory noise vs LLM inference":
 		return setMeta(ingestSpanCard(id, title, days, hasIngestCursor,
 			graphSeries{Name: "chain", Points: dayPoints(days, func(d rollup.DaySnapshot) float64 { return float64(d.ChainSpanCount) })},
@@ -359,9 +379,50 @@ func ingestUSDCard(id, title string, days []rollup.DaySnapshot, hasIngestCursor 
 
 func ingestSpanCard(id, title string, days []rollup.DaySnapshot, hasIngestCursor bool, series ...graphSeries) graphCard {
 	if !hasIngestCursor && !rollupSeriesHaveData(days, series) {
-		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Live trace window only until HyperDX ingest runs (HYPERDX_BASE_URL)."}
+		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores no daily series until Phoenix ingest runs (PHOENIX_BASE_URL)."}
 	}
 	return longTermCard(id, title, days, series...)
+}
+
+func ingestModelCostCard(id, title string, days []rollup.DaySnapshot, modelCosts []rollup.ModelCostRow, hasIngestCursor bool) graphCard {
+	series := modelCostSeries(days, modelCosts)
+	if !hasIngestCursor && !rollupSeriesHaveData(days, series) {
+		return graphCard{ID: id, Title: title, Status: graphStatusEmpty, Message: "Rollup stores no model USD until Phoenix ingest runs (PHOENIX_BASE_URL)."}
+	}
+	return longTermCard(id, title, days, series...)
+}
+
+func modelCostSeries(days []rollup.DaySnapshot, rows []rollup.ModelCostRow) []graphSeries {
+	if len(days) == 0 || len(rows) == 0 {
+		return nil
+	}
+	type key struct{ day, model string }
+	points := map[key]float64{}
+	models := map[string]struct{}{}
+	for _, row := range rows {
+		if row.Model == "" {
+			continue
+		}
+		models[row.Model] = struct{}{}
+		points[key{day: row.Day, model: row.Model}] = row.Cost
+	}
+	names := make([]string, 0, len(models))
+	for m := range models {
+		names = append(names, m)
+	}
+	slices.Sort(names)
+	if len(names) > 8 {
+		names = names[:8]
+	}
+	out := make([]graphSeries, 0, len(names))
+	for _, model := range names {
+		pts := make([]graphPoint, 0, len(days))
+		for _, d := range days {
+			pts = append(pts, graphPoint{X: d.Day, Y: points[key{day: d.Day, model: model}]})
+		}
+		out = append(out, graphSeries{Name: model, Points: pts})
+	}
+	return out
 }
 
 func rollupDaysHavePositive(days []rollup.DaySnapshot, pick func(rollup.DaySnapshot) float64) bool {

@@ -112,6 +112,14 @@ type DaySnapshot struct {
 	SystemOneSpanCount     int64   `json:"systemone_span_count"`
 	ToolSpanCount          int64   `json:"tool_span_count"`
 	ToolErrorCount         int64   `json:"tool_error_count"`
+	LatencyP50Ms           float64 `json:"latency_p50_ms"`
+	LatencyP90Ms           float64 `json:"latency_p90_ms"`
+	LatencyP99Ms           float64 `json:"latency_p99_ms"`
+	HTTP429Count           int64   `json:"http_429_count"`
+	HTTP503Count           int64   `json:"http_503_count"`
+	InterventionCount      int64   `json:"intervention_count"`
+	StreamDropCount        int64   `json:"stream_drop_count"`
+	AnnotationScoreMean    float64 `json:"annotation_score_mean"`
 }
 
 // CreateStore opens the rollup database at cfg.Path.
@@ -405,7 +413,10 @@ SELECT day, cheap_count, strong_count, other_count,
 	llm_error_count, trace_count, fail_open_total,
 	cost_usd_total, chain_span_count, llm_span_count, batch_span_count,
 	speech_span_count, transcription_span_count, embeddings_span_count,
-	systemone_span_count, tool_span_count, tool_error_count
+	systemone_span_count, tool_span_count, tool_error_count,
+	latency_p50_ms, latency_p90_ms, latency_p99_ms,
+	http_429_count, http_503_count, intervention_count, stream_drop_count,
+	annotation_score_mean
 FROM daily_rollup
 ORDER BY day DESC
 LIMIT ?
@@ -427,6 +438,9 @@ LIMIT ?
 			&d.CostUSDTotal, &d.ChainSpanCount, &d.LLMSpanCount, &d.BatchSpanCount,
 			&d.SpeechSpanCount, &d.TranscriptionSpanCount, &d.EmbeddingsSpanCount,
 			&d.SystemOneSpanCount, &d.ToolSpanCount, &d.ToolErrorCount,
+			&d.LatencyP50Ms, &d.LatencyP90Ms, &d.LatencyP99Ms,
+			&d.HTTP429Count, &d.HTTP503Count, &d.InterventionCount, &d.StreamDropCount,
+			&d.AnnotationScoreMean,
 		); err != nil {
 			return nil, derrors.Wrap(err, derrors.CodeInternal, "rollup.ListDays", "scan")
 		}

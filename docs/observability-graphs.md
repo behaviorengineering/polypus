@@ -9,7 +9,7 @@ Phoenix ships one **predefined Metrics dashboard** per project. You cannot add c
 | Status | Meaning |
 |--------|---------|
 | `phoenix-canned` | Already on the Phoenix Metrics page when data exists |
-| `ingest-phoenix` | Daily USD from Phoenix GraphQL `costSummary` / `topModelsByCost` into SQLite |
+| `ingest-phoenix` | Daily Phoenix GraphQL into SQLite (`costSummary`, `topModelsByCost`, `latencyMsQuantile`, `recordCount`, annotations) |
 | `ingest-hyperdx` | Daily span counts from HyperDX search into SQLite (poll inside the ~1h TTL) |
 | `traces` | Query or filter OTLP spans in Phoenix or HyperDX |
 | `prometheus` | Scrape Switchyard `/metrics` (see `providers/switchyard/docs/internal/metrics_reference.md`) |
@@ -32,17 +32,23 @@ Phoenix (~1 day in the default stack) and HyperDX (~1 hour OTel TTL) are **live 
 
 The gateway landing **Graphs** section (`GET /v1/ops/graphs`, Apache ECharts dark theme) lists every row below on the same page as the overview. Time-series cards use the full landing width; overlapping day labels are hidden. Click a chart to open a larger dialog (previous/next, Escape to close) with full UTC dates and the same series. SQLite **hop** series from gateway recording: **Traces over time** (`trace_count`); **Token usage**; **LLM errors**; **Cheap vs strong mix**; **Escalation fail-open**; **Failures by layer**; **Leaf hop latency**. The obs ingest loop polls Phoenix and HyperDX and UPSERTs **ingest** columns (watermark `ingest_cursor`). Cards that need a per-model live view still link to Phoenix (`:6006`) Metrics and span filters.
 
-### Ingest column mapping (SQLite v2)
+### Ingest column mapping (SQLite v3)
 
 | Graph | Status | Store column or table |
 |-------|--------|------------------------|
 | Cost in USD, top models by cost or tokens | `ingest-phoenix` | `daily_rollup.cost_usd_total`; top rows `daily_model_cost` |
 | Home-lab spend | `ingest-phoenix` | `daily_rollup.cost_usd_total` (same project USD series) |
-| CHAIN inventory noise vs LLM inference | `ingest-hyperdx` | `chain_span_count`, `llm_span_count` |
-| Batch jobs | `ingest-hyperdx` | `batch_span_count` |
-| Speech, embeddings, SystemOne volume | `ingest-hyperdx` | `speech_span_count`, `transcription_span_count`, `embeddings_span_count`, `systemone_span_count` |
-| Tool spans and tool span errors | `ingest-hyperdx` | `tool_span_count`, `tool_error_count` |
-| Interventions; stream rewrite; 429 vs 503; cheap vs strong from HyperDX attrs | `traces` | no v2 column; gateway series or empty |
+| Spend on a real trajectory | `ingest-phoenix` | `daily_model_cost` (USD per model per UTC day) |
+| Trace latency percentiles | `ingest-phoenix` | `latency_p50_ms`, `latency_p90_ms`, `latency_p99_ms` |
+| CHAIN inventory noise vs LLM inference | `ingest-phoenix` | `chain_span_count` (`CLIENT GET`), `llm_span_count` (chat + router names) |
+| Batch jobs | `ingest-phoenix` | `batch_span_count` |
+| Speech, embeddings, SystemOne volume | `ingest-phoenix` | `speech_span_count`, `transcription_span_count`, `embeddings_span_count`, `systemone_span_count` |
+| Tool spans and tool span errors | `ingest-phoenix` | `tool_span_count`, `tool_error_count` |
+| Interventions | `ingest-phoenix` | `intervention_count` |
+| Stream rewrite or drop rate | `ingest-phoenix` | `stream_drop_count` |
+| 429 throttle vs 503 breaker | `ingest-phoenix` | `http_429_count`, `http_503_count` |
+| Span, trace, session annotation scores | `ingest-phoenix` | `annotation_score_mean` (first annotation name when present) |
+| HyperDX-only span counts (no `PHOENIX_BASE_URL`) | `ingest-hyperdx` | additive deltas on v2 span columns when Phoenix ingest is disabled |
 | Traces over time | `phoenix-canned` + gateway | `trace_count` (gateway hops, not Phoenix CHAIN volume) |
 
 ---
