@@ -13,6 +13,10 @@ import (
 // DefaultProjectRelayID is Phoenix relay id for Project:1 (default project).
 const DefaultProjectRelayID = "UHJvamVjdDox"
 
+// maxTopModelsByCost keeps the former Phoenix 22 connection page size after the
+// 23 schema dropped first/edges and returns a list.
+const maxTopModelsByCost = 25
+
 const projectCostQuery = `
 query PhoenixProjectCost($id: ID!, $timeRange: TimeRange!) {
   node(id: $id) {
@@ -20,13 +24,9 @@ query PhoenixProjectCost($id: ID!, $timeRange: TimeRange!) {
       costSummary(timeRange: $timeRange) {
         total { cost tokens }
       }
-      topModelsByCost(timeRange: $timeRange, first: 25) {
-        edges {
-          node {
-            name
-            costSummary { total { cost tokens } }
-          }
-        }
+      topModelsByCost(timeRange: $timeRange) {
+        name
+        costSummary { total { cost tokens } }
       }
     }
   }
@@ -100,21 +100,17 @@ func (c *Client) projectCost(ctx context.Context, projectID string, tr TimeRange
 				CostSummary struct {
 					Total struct {
 						Cost   float64 `json:"cost"`
-						Tokens int64   `json:"tokens"`
+						Tokens float64 `json:"tokens"`
 					} `json:"total"`
 				} `json:"costSummary"`
-				TopModelsByCost struct {
-					Edges []struct {
-						Node struct {
-							Name        string `json:"name"`
-							CostSummary struct {
-								Total struct {
-									Cost   float64 `json:"cost"`
-									Tokens int64   `json:"tokens"`
-								} `json:"total"`
-							} `json:"costSummary"`
-						} `json:"node"`
-					} `json:"edges"`
+				TopModelsByCost []struct {
+					Name        string `json:"name"`
+					CostSummary struct {
+						Total struct {
+							Cost   float64 `json:"cost"`
+							Tokens float64 `json:"tokens"`
+						} `json:"total"`
+					} `json:"costSummary"`
 				} `json:"topModelsByCost"`
 			} `json:"node"`
 		} `json:"data"`
@@ -127,14 +123,18 @@ func (c *Client) projectCost(ctx context.Context, projectID string, tr TimeRange
 	}
 	out := costSummaryTotal{
 		TotalCost:   parsed.Data.Node.CostSummary.Total.Cost,
-		TotalTokens: parsed.Data.Node.CostSummary.Total.Tokens,
+		TotalTokens: int64(parsed.Data.Node.CostSummary.Total.Tokens),
 	}
-	var models []TopModelCost
-	for _, edge := range parsed.Data.Node.TopModelsByCost.Edges {
+	rawModels := parsed.Data.Node.TopModelsByCost
+	if len(rawModels) > maxTopModelsByCost {
+		rawModels = rawModels[:maxTopModelsByCost]
+	}
+	models := make([]TopModelCost, 0, len(rawModels))
+	for _, row := range rawModels {
 		models = append(models, TopModelCost{
-			Name:   edge.Node.Name,
-			Cost:   edge.Node.CostSummary.Total.Cost,
-			Tokens: edge.Node.CostSummary.Total.Tokens,
+			Name:   row.Name,
+			Cost:   row.CostSummary.Total.Cost,
+			Tokens: int64(row.CostSummary.Total.Tokens),
 		})
 	}
 	return out, models, nil
