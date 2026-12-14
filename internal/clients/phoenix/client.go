@@ -26,6 +26,9 @@ const (
 	KindPrompt          = "PROMPT"
 	KindCompletion      = "COMPLETION"
 	ModelKindBuiltIn    = "BUILT_IN"
+
+	gqlVarTimeRange = "timeRange"
+	gqlVarProjectID = "id"
 )
 
 const (

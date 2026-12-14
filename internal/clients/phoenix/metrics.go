@@ -90,8 +90,8 @@ func (c *Client) DayMetrics(ctx context.Context, projectID string, tr TimeRange)
 		projectID = DefaultProjectRelayID
 	}
 	vars := map[string]any{
-		"id":             projectID,
-		"timeRange":      tr,
+		gqlVarProjectID:  projectID,
+		gqlVarTimeRange:  tr,
 		"fClientGet":     FilterClientGETInName,
 		"fChat":          FilterPolypusChatInName,
 		"fRouter":        FilterPolypusRouterInName,
@@ -179,9 +179,9 @@ func (c *Client) DayMetrics(ctx context.Context, projectID string, tr TimeRange)
 func (c *Client) spanAnnotationMean(ctx context.Context, projectID string, tr TimeRange, name string) (float64, error) {
 	const op = "phoenix.spanAnnotationMean"
 	body, err := c.graphQL(ctx, spanAnnotationSummaryQuery, map[string]any{
-		"id":        projectID,
-		"timeRange": tr,
-		"name":      name,
+		gqlVarProjectID: projectID,
+		gqlVarTimeRange: tr,
+		"name":          name,
 	})
 	if err != nil {
 		return 0, err
@@ -220,9 +220,9 @@ query PhoenixRecordCount($id: ID!, $timeRange: TimeRange!, $filter: String!) {
   }
 }`
 	body, err := c.graphQL(ctx, q, map[string]any{
-		"id":        projectID,
-		"timeRange": tr,
-		"filter":    filterCondition,
+		gqlVarProjectID: projectID,
+		gqlVarTimeRange: tr,
+		"filter":        filterCondition,
 	})
 	if err != nil {
 		return 0, err
