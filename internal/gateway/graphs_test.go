@@ -76,14 +76,6 @@ func assertGraphsCatalogCards(t *testing.T, cards []graphCard) (foundMix bool) {
 		switch c.Title {
 		case "Cheap vs strong mix over time":
 			foundMix = assertMixGraphCard(t, c)
-		case "Allowance remaining":
-			if c.Status != graphStatusEmpty {
-				t.Fatalf("allowance %+v", c)
-			}
-		case "Keys off devices":
-			if c.Status != graphStatusNotAChart {
-				t.Fatalf("keys %+v", c)
-			}
 		}
 	}
 	return foundMix

@@ -92,7 +92,6 @@ Success they would point at: easy on cheap, hard on strong, spend inside allowan
 |-------|--------|--------|
 | Cheap vs strong mix over time | `traces` | `polypus.downstream_model`, `polypus.router_name` on `polypus.router`; Switchyard `gen_ai.request.model` on `libsy.client_call`; optional `switchyard_requests_total{model}` and `tier` |
 | Spend on a real trajectory | `traces`, `phoenix-canned` | Token attrs + Phoenix cost, split by `polypus.downstream_model` |
-| Allowance remaining | `no-signal` | No work allowance or budget cap in Polypus; use cost over time as proxy |
 | Escalation or classifier fail-open | `prometheus` | `switchyard_classifier_fail_open_total{judge_model,reason}` (some routing-tier decisions may be missing from `/metrics`; see Switchyard known issues) |
 | 429 throttle vs 503 breaker | `traces` | `polypus.failure.layer` (`cloudflare`, `polypus_breaker`, `switchyard`, `leaf`), `polypus.failure.http_status`, `polypus.circuit_breaker.state` (`internal/observability/dial_failure.go`) |
 | Breaker board | `snapshot` | `GET /health/upstreams` (`state`, `failure_rate`) |
@@ -145,7 +144,6 @@ Success they would point at: which model was cheaper, where the trajectory went 
 | Interventions (reasoning merge, SSE drop) | `traces` | Event `polypus.intervention`, `polypus.intervention.code` (`internal/observability/intervention.go`) |
 | Stream rewrite or drop rate | `traces` | Event `polypus.bifrost.stream_chunk`, `polypus.stream.sse_action` (`forward`, `rewrite_usage`, `drop`) (`internal/observability/stream_chunk.go`) |
 | CHAIN inventory noise vs LLM inference | `ingest-hyperdx`, `traces` | HyperDX span counts into `chain_span_count` / `llm_span_count`; CHAIN `polypus CLIENT GET` vs LLM `polypus.chat` / `polypus.router` |
-| Failure dump | `snapshot` | `GET /debug/failures/<trace_id>` (olly JSON on disk under `logs/inference-failures/`) |
 
 ### Illustrative shape, not observed data
 
@@ -192,8 +190,6 @@ Success they would point at: one base URL, keys not on devices ([site/data/guide
 | One address reachable | `snapshot` | `GET /health` → `{"status":"ok"}` |
 | Backends up | `snapshot` | `GET /health/backends` |
 | Home-lab spend | `ingest-phoenix`, `phoenix-canned` | Same `cost_usd_total` ingest series as Work |
-| Traffic per device or per app | `no-signal` | `polypus admin-key generate --name` stores key names; names are not span attributes |
-| Keys off devices | `not-a-chart` | Deploy and keyring setup success |
 
 ### Illustrative shape, not observed data
 
@@ -204,12 +200,8 @@ flowchart LR
   health["GET /health status ok"]
   backends["GET /health/backends"]
   spend["Phoenix cost same as Work"]
-  missing["per device traffic no-signal"]
-  keys["keys off devices not-a-chart"]
   health --> backends
   backends --> spend
-  spend --> missing
-  spend --> keys
 ```
 
 ---
@@ -220,10 +212,6 @@ Apps, agents, and n8n flows use `POLYPUS_BASE_URL`. Clients SHOULD send W3C `tra
 
 | Graph | Status | Signal |
 |-------|--------|--------|
-| End-to-end trace join | `client-emit` | Client parent span + gateway `polypus.chat` when `traceparent` is sent (`internal/observability/otel.go` `WrapHandler`) |
-| Client TOOL or AGENT next to gateway LLM | `client-emit` | Phoenix TOOL widgets; gateway does not emit TOOL |
-| Client retries on 503 or 429 | `client-emit` | Gateway records the hop; retry count is client-side |
-| Time to first token | `traces` (gap) | Stream events have `polypus.stream.chunk_index`; no dedicated first-token metric |
 | Batch jobs | `ingest-hyperdx`, `traces` | Ingest: `batch_span_count`; spans `polypus.batch.*` |
 | Speech, embeddings, SystemOne volume | `ingest-hyperdx`, `traces` | Ingest: `speech_span_count`, `transcription_span_count`, `embeddings_span_count`, `systemone_span_count` |
 
