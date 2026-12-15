@@ -20,7 +20,7 @@ Weak wins when `p_solve` is at least the threshold for that boundary:
 - `uncertain` / `unmatched`: `base_threshold + threshold_step`
 - `unsupported`: `base_threshold + 2 * threshold_step`
 
-`session_affinity = true` keeps the first pick for later turns in the session, and `x-switchyard-session-id` is the preferred session key. When that header is missing, `message_hash_fallback` keys off the first user message, which collides if many sessions share the same opener.
+`classify_trigger = "new_session"` keeps the first pick for later turns in the session, and `x-switchyard-session-id` is the preferred session key. When that header is missing, `message_hash_fallback` keys off the first user message, which collides if many sessions share the same opener.
 
 ## Fields (out of the box)
 
@@ -33,7 +33,7 @@ Weak wins when `p_solve` is at least the threshold for that boundary:
 | `weak_target` | yes | Cheaper leaf |
 | `base_threshold` | yes | `[0, 1]`. Floor `p_solve` for a supported task to go weak. |
 | `threshold_step` | no | Default `0`. Added per boundary step. |
-| `session_affinity` | no | Default `false`. Stick to the first pick. |
+| `classify_trigger` | no | Default `every_request`. `new_session` sticks to the first pick. |
 | `message_hash_fallback` | no | Default `false`. Needs affinity. |
 | `recent_turn_window` | no | How much conversation the judge sees. |
 | `prompt` | no | Replaces the packaged capability prompt. Packaged JSON fields stay required. |
@@ -58,7 +58,7 @@ strong_target = "strong"
 weak_target = "weak"
 base_threshold = 0.5
 threshold_step = 0.1
-session_affinity = true
+classify_trigger = "new_session"
 ```
 
 ### Sticky session after the first verdict
