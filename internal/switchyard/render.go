@@ -58,6 +58,9 @@ type route struct {
 	// random.
 	Targets []string `toml:"targets,omitempty"`
 	Weights []int    `toml:"weights,omitempty"`
+	// passthrough (also used for Polypus fallback routers).
+	Target    string   `toml:"target,omitempty"`
+	Fallbacks []string `toml:"fallbacks,omitempty"`
 	// llm_classifier custom (Switchyard 0.4 models table).
 	Models              map[string][]string `toml:"models,omitempty"`
 	DefaultTarget       string              `toml:"default_target,omitempty"`
@@ -137,27 +140,25 @@ func hasFallbackRouter(cfg config.RouterConfig) bool {
 	return false
 }
 
-// routeTypeRandom is Switchyard's weighted random route, which a Polypus fallback
-// router renders to. config has no RouteType for it: operators never write it.
-const routeTypeRandom = "random"
+const routeTypePassthrough = "passthrough"
 
-// addFallback adds a random route weighted 1 on the first target and 0 on the rest:
-// Switchyard always picks the first and keeps the others for request-local fallback.
+// addFallback emits a passthrough that always tries the first leaf, then the rest
+// in list order. Switchyard 0.4.0 random routes drop weight 0 from fallback, so
+// the old 1,0 weight trick no longer hops.
 func addFallback(file *routesFile, name string, router config.NamedRouter) {
 	leaves := router.Route.FallbackTargets
 	names := make([]string, 0, len(leaves))
-	weights := make([]int, 0, len(leaves))
 	for i, leaf := range leaves {
 		t := config.FallbackTargetName(name, i)
 		file.Targets[t] = target{ID: leaf, LLMClient: fallbackClient}
 		names = append(names, t)
-		weight := 0
-		if i == 0 {
-			weight = 1
-		}
-		weights = append(weights, weight)
 	}
-	file.Routes[name] = route{ID: config.RouterPublicID(name), Type: routeTypeRandom, Targets: names, Weights: weights}
+	r := route{ID: config.RouterPublicID(name), Type: routeTypePassthrough}
+	if len(names) > 0 {
+		r.Target = names[0]
+		r.Fallbacks = names[1:]
+	}
+	file.Routes[name] = r
 }
 
 func addStageRouter(file *routesFile, name string, router config.NamedRouter) {
