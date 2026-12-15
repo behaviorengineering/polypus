@@ -54,21 +54,23 @@ type route struct {
 	Picker              string   `toml:"picker,omitempty"`
 	ConfidenceThreshold *float64 `toml:"confidence_threshold,omitempty"`
 	// llm_classifier.
-	Mode             string `toml:"mode,omitempty"`
-	ClassifierTarget string `toml:"classifier_target,omitempty"`
-	// llm_classifier and random.
-	Targets []string `toml:"targets,omitempty"`
+	Mode string `toml:"mode,omitempty"`
 	// random.
-	Weights []int `toml:"weights,omitempty"`
-	// llm_classifier.
-	DefaultTarget       string       `toml:"default_target,omitempty"`
-	Prompt              string       `toml:"prompt,omitempty,multiline"`
-	ResponseSchema      string       `toml:"response_schema,omitempty,multiline"`
-	SessionAffinity     *bool        `toml:"session_affinity,omitempty"`
-	MessageHashFallback *bool        `toml:"message_hash_fallback,omitempty"`
-	RecentTurnWindow    *int         `toml:"recent_turn_window,omitempty"`
-	MaxOutputTokens     *int         `toml:"max_output_tokens,omitempty"`
-	Policy              *routePolicy `toml:"policy,omitempty"`
+	Targets []string `toml:"targets,omitempty"`
+	Weights []int    `toml:"weights,omitempty"`
+	// passthrough (also used for Polypus fallback routers).
+	Target    string   `toml:"target,omitempty"`
+	Fallbacks []string `toml:"fallbacks,omitempty"`
+	// llm_classifier custom (Switchyard 0.4 models table).
+	Models              map[string][]string `toml:"models,omitempty"`
+	DefaultTarget       string              `toml:"default_target,omitempty"`
+	Prompt              string              `toml:"prompt,omitempty,multiline"`
+	ResponseSchema      string              `toml:"response_schema,omitempty,multiline"`
+	ClassifyTrigger     string              `toml:"classify_trigger,omitempty"`
+	MessageHashFallback *bool               `toml:"message_hash_fallback,omitempty"`
+	RecentTurnWindow    *int                `toml:"recent_turn_window,omitempty"`
+	MaxOutputTokens     *int                `toml:"max_output_tokens,omitempty"`
+	Policy              *routePolicy        `toml:"policy,omitempty"`
 }
 
 type routePolicy struct {
@@ -138,27 +140,25 @@ func hasFallbackRouter(cfg config.RouterConfig) bool {
 	return false
 }
 
-// routeTypeRandom is Switchyard's weighted random route, which a Polypus fallback
-// router renders to. config has no RouteType for it: operators never write it.
-const routeTypeRandom = "random"
+const routeTypePassthrough = "passthrough"
 
-// addFallback adds a random route weighted 1 on the first target and 0 on the rest:
-// Switchyard always picks the first and keeps the others for request-local fallback.
+// addFallback emits a passthrough that always tries the first leaf, then the rest
+// in list order. Switchyard 0.4.0 random routes drop weight 0 from fallback, so
+// the old 1,0 weight trick no longer hops.
 func addFallback(file *routesFile, name string, router config.NamedRouter) {
 	leaves := router.Route.FallbackTargets
 	names := make([]string, 0, len(leaves))
-	weights := make([]int, 0, len(leaves))
 	for i, leaf := range leaves {
 		t := config.FallbackTargetName(name, i)
 		file.Targets[t] = target{ID: leaf, LLMClient: fallbackClient}
 		names = append(names, t)
-		weight := 0
-		if i == 0 {
-			weight = 1
-		}
-		weights = append(weights, weight)
 	}
-	file.Routes[name] = route{ID: config.RouterPublicID(name), Type: routeTypeRandom, Targets: names, Weights: weights}
+	r := route{ID: config.RouterPublicID(name), Type: routeTypePassthrough}
+	if len(names) > 0 {
+		r.Target = names[0]
+		r.Fallbacks = names[1:]
+	}
+	file.Routes[name] = r
 }
 
 func addStageRouter(file *routesFile, name string, router config.NamedRouter) {
@@ -185,26 +185,38 @@ func addLLMClassifier(file *routesFile, name string, router config.NamedRouter) 
 	classifier := config.ClassifierTargetName(name)
 	file.Targets[classifier] = target{ID: r.Classifier, LLMClient: polypusClient}
 	names := make([]string, 0, len(r.Targets))
+	models := make(map[string][]string, len(r.Targets)+2)
+	models["judge"] = []string{classifier}
 	for _, t := range r.Targets {
 		file.Targets[t.Name] = target{ID: t.Model, LLMClient: polypusClient}
+		models[t.Name] = []string{t.Name}
 		names = append(names, t.Name)
 	}
+	models["any"] = names
 	file.Routes[name] = route{
 		ID:                  config.RouterPublicID(name),
 		Type:                string(config.RouteLLMClassifier),
 		Mode:                string(config.ClassifierModeCustom),
-		ClassifierTarget:    classifier,
-		Targets:             names,
+		Models:              models,
 		DefaultTarget:       r.DefaultTarget,
 		Prompt:              r.Prompt,
 		ResponseSchema:      r.ResponseSchema,
-		SessionAffinity:     r.SessionAffinity,
+		ClassifyTrigger:     classifyTrigger(r.SessionAffinity),
 		MessageHashFallback: r.MessageHashFallback,
 		RecentTurnWindow:    r.RecentTurnWindow,
 		MaxOutputTokens:     r.MaxOutputTokens,
 		Policy:              &routePolicy{Type: string(r.PolicyType), Selector: r.PolicySelector},
 	}
 	return nil
+}
+
+// classifyTrigger maps Polypus session_affinity onto Switchyard 0.4 classify_trigger.
+// new_session is the replacement for session_affinity = true.
+func classifyTrigger(affinity *bool) string {
+	if affinity != nil && *affinity {
+		return "new_session"
+	}
+	return ""
 }
 
 // WriteConfigIfNeeded renders and writes Switchyard TOML when composed routers are

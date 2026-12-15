@@ -23,7 +23,7 @@ Omit `weights` for an even split, and set a weight to `0` to disable that target
 
 ### A/B a new model
 
-Send most traffic to the current model and a slice to a candidate, then compare quality and cost on real prompts. Do not use this when the same thread must stay on one model, because the chat UX will flip mid-conversation. For sticky sessions, use [llm-classifier](llm-classifier.md) with `session_affinity`, or [passthrough](passthrough.md).
+Send most traffic to the current model and a slice to a candidate, then compare quality and cost on real prompts. Do not use this when the same thread must stay on one model, because the chat UX will flip mid-conversation. For sticky sessions, use [llm-classifier](llm-classifier.md) with `session_affinity` in Polypus YAML (`classify_trigger = "new_session"`), or [passthrough](passthrough.md).
 
 ```toml
 [routes.ab_test]

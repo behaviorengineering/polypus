@@ -33,9 +33,9 @@ func TestRenderFallbackRoute(t *testing.T) {
 	wantAt(t, doc, "targets.turno_0.id", "claude_team/claude-sonnet-5-5")
 	wantAt(t, doc, "targets.turno_1.llm_client", "polypus_fallback")
 	wantAt(t, doc, "routes.turno.id", "router/turno")
-	wantAt(t, doc, "routes.turno.type", "random")
-	wantAt(t, doc, "routes.turno.targets", []any{"turno_0", "turno_1"})
-	wantAt(t, doc, "routes.turno.weights", []any{int64(1), int64(0)})
+	wantAt(t, doc, "routes.turno.type", "passthrough")
+	wantAt(t, doc, "routes.turno.target", "turno_0")
+	wantAt(t, doc, "routes.turno.fallbacks", []any{"turno_1"})
 }
 
 func TestRenderWithoutFallbackOmitsNoRetryClient(t *testing.T) {

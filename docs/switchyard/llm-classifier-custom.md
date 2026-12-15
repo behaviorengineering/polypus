@@ -8,17 +8,17 @@ The upstream page is `providers/switchyard/docs/routing_algorithms/llm_classifie
 
 ## How a turn is routed
 
-1. Switchyard calls `classifier_target` with your `prompt` and `response_schema`. The schema goes through structured output, so do not paste it into the prompt.
+1. Switchyard calls `models.judge` with your `prompt` and `response_schema`. The schema goes through structured output, so do not paste it into the prompt.
 2. The judge must return schema-valid JSON in assistant `content`, and Switchyard ignores reasoning fields.
 3. The `target_selector` policy resolves `selector` (a JSON Pointer such as `/decision/target`) to a string.
-4. If that string is one of `targets`, that leaf serves the user turn.
+4. If that string names a configured group, the first leaf in that group serves the user turn.
 5. A missing or non-string value, an unknown name, empty `content` or a judge failure sends the turn to `default_target`.
 
 Config load rejects `{{RESPONSE_SCHEMA}}` in `prompt`.
 
-`session_affinity = true` reuses the first named target for the session (`x-switchyard-session-id`). When that header is missing, `message_hash_fallback` keys off the first user message.
+`classify_trigger = "new_session"` reuses the first named target for the session (`x-switchyard-session-id`). When that header is missing, `message_hash_fallback` keys off the first user message. Polypus YAML `session_affinity: true` renders as that trigger.
 
-The `enum` (or allowed values) in the schema should match `targets`. Those names are **target table names** such as `[targets.fast]`, not provider model ids.
+The `enum` (or allowed values) in the schema should match the group names in `models`. Those names are **target table names** such as `[targets.fast]`, not provider model ids.
 
 ## Fields (out of the box)
 
@@ -26,14 +26,15 @@ The `enum` (or allowed values) in the schema should match `targets`. Those names
 |-----|----------|----------------|
 | `type` | yes | `llm_classifier` |
 | `mode` | yes | `custom` |
-| `classifier_target` | yes | Judge (not a client-facing model) |
-| `targets` | yes | List of target table names (two or more, unique) |
-| `default_target` | yes | Fallback; must be one of `targets` |
+| `models.judge` | yes | Judge target names (not a client-facing model) |
+| `models.<group>` | yes | One or more target table names per group |
+| `models.any` | yes | Every selectable completion target, including every group's leaves |
+| `default_target` | yes | Fallback group; must be a configured group other than `judge` |
 | `prompt` | yes (in practice) | How to choose. Do not embed the schema. |
 | `response_schema` | yes | JSON Schema string (TOML literal) |
 | `policy.type` | yes | `target_selector` |
 | `policy.selector` | yes | JSON Pointer to a string field |
-| `session_affinity` | no | Stick to the first named target for the session |
+| `classify_trigger` | no | `every_request` (default), `user_turn`, or `new_session` |
 | `recent_turn_window` | no | Conversation span the judge sees |
 | `max_output_tokens` | no | Default `4096`. Room for the JSON object. |
 
@@ -52,8 +53,6 @@ For two models and a probability of success, use [capability](llm-classifier.md)
 id = "smart"
 type = "llm_classifier"
 mode = "custom"
-classifier_target = "classifier"
-targets = ["fast", "balanced", "reasoning", "premium"]
 default_target = "premium"
 prompt = """
 Choose the best configured target for this request.
@@ -80,6 +79,14 @@ response_schema = '''
 }
 '''
 
+[routes.smart.models]
+judge = ["classifier"]
+fast = ["fast"]
+balanced = ["balanced"]
+reasoning = ["reasoning"]
+premium = ["premium"]
+any = ["fast", "balanced", "reasoning", "premium"]
+
 [routes.smart.policy]
 type = "target_selector"
 selector = "/decision/target"
@@ -93,7 +100,7 @@ Put buckets such as `code`, `sql` and `general` in the schema enum, each mapping
 
 ### Sticky N-way session
 
-Set `session_affinity = true` so a thread that started on `reasoning` does not jump to `fast` on the next turn. Skip affinity if every turn should be re-classified.
+Set `session_affinity: true` in Polypus YAML (Switchyard `classify_trigger = "new_session"`) so a thread that started on `reasoning` does not jump to `fast` on the next turn. Skip affinity if every turn should be re-classified.
 
 ### Make the fallback the strongest target
 
