@@ -17,6 +17,7 @@ ln -snf "$MODULE_ROOT/ai-copilots/skills/polypus-operator" .cursor/skills/polypu
 ln -snf "$MODULE_ROOT/ai-copilots/skills/polypus-backend-inventory" .cursor/skills/polypus-backend-inventory
 ln -snf "$MODULE_ROOT/ai-copilots/skills/polypus-batch" .cursor/skills/polypus-batch
 ln -snf "$MODULE_ROOT/ai-copilots/skills/polypus-setup" .cursor/skills/polypus-setup
+ln -snf "$MODULE_ROOT/ai-copilots/skills/contribute-switchyard" .cursor/skills/contribute-switchyard
 ln -snf "$MODULE_ROOT/ai-copilots/rules/openai-compat-gateway.mdc" .cursor/rules/openai-compat-gateway.mdc
 ln -snf "$MODULE_ROOT/ai-copilots/rules/backend-inventory.mdc" .cursor/rules/backend-inventory.mdc
 ```
