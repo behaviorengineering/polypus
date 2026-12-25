@@ -17,3 +17,11 @@ Wire discovery with [ai-copilots/BOOTSTRAP.md](ai-copilots/BOOTSTRAP.md).
 ```bash
 go list -m -f '{{.Dir}}' github.com/behaviorengineering/polypus
 ```
+
+## SonarCloud
+
+All Behavior Engineering GitHub repositories are scanned by SonarCloud. The SonarCloud organization is `behaviorengineering`. Project keys follow `behaviorengineering_<repo>` (this repository is `behaviorengineering_polypus`). The same scan is expected for Xynova repositories if and when that GitHub organization is created.
+
+SonarCloud uses Autoscan (automatic analysis) on `main` and on pull requests. Quality gates require new-code security rating A.
+
+In the Polypus project, the Switchyard submodule under `providers/switchyard` is excluded with `sonar.exclusions` set to `providers/switchyard/**`.
