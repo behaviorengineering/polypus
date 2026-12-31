@@ -1,1 +1,1 @@
-../../ai-copilots/agents/polypus-operator.md
+../../.agents/agents/polypus-operator.md

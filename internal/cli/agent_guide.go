@@ -18,7 +18,7 @@ ROLE & BOUNDARIES
   Consumer stacks may probe /health before speech or model jobs when enabled.
 
 AGENT OPERATING GUIDE
-  Read AGENTS.md and ai-copilots/skills/polypus-operator/SKILL.md before changing config.
+  Read AGENTS.md and .agents/skills/polypus-operator/SKILL.md before changing config.
   Listening requires explicit polypus serve (never bare polypus).
 
 COMMANDS BY RISK & LIFECYCLE

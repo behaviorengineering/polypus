@@ -13,7 +13,7 @@ globs:
 
 # Backend inventory
 
-**Skill:** `ai-copilots/skills/polypus-backend-inventory/SKILL.md` (MUST Read when this rule loads).
+**Skill:** `.agents/skills/polypus-backend-inventory/SKILL.md` (MUST Read when this rule loads).
 
 ## MUST
 

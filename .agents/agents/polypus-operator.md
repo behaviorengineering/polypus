@@ -17,11 +17,11 @@ One loopback OpenAI face on `:1320`. HTTP clients call only `POLYPUS_BASE_URL`. 
 
 ## Write here
 
-`~/.config/polypus/config.yaml`, Polypus `Makefile`, `process-compose.yaml`, `ai-copilots/`, `ports.env` when ports change.
+`~/.config/polypus/config.yaml`, Polypus `Makefile`, `process-compose.yaml`, `.agents/`, `ports.env` when ports change.
 
 ## Read / run
 
-`~/.config/polypus/config.yaml`, `config.yaml.example`, and skill shards under `ai-copilots/skills/polypus-operator/`. Supervise with `go tool task serve` / `go tool task serve-down`.
+`~/.config/polypus/config.yaml`, `config.yaml.example`, and skill shards under `.agents/skills/polypus-operator/`. Supervise with `go tool task serve` / `go tool task serve-down`.
 
 ## MUST
 

@@ -16,7 +16,7 @@ const opOpenRouter = "batches.openrouter"
 // The latest published github.com/maximhq/bifrost/core through v1.17.1 still returns
 // NewUnsupportedOperationError from OpenRouter BatchRetrieve. This module stays on the
 // current pin; this thin client copies GetBatch into Bifrost retrieve fields until a
-// published tag implements batch. See ai-copilots/skills/polypus-batch/SKILL.md.
+// published tag implements batch. See .agents/skills/polypus-batch/SKILL.md.
 
 type openRouterSubmitter struct {
 	client func() (*openrouter.Client, error)
