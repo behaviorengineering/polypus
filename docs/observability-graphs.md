@@ -236,5 +236,5 @@ Without `traceparent`, Phoenix shows gateway spans only. Without client TOOL spa
 ## Related docs
 
 - [Run your own Polypus](setup.md) (Phoenix `:6006`, HyperDX `:8080`, OTLP `:4317`)
-- [Operator observability](../ai-copilots/skills/polypus-operator/SKILL.md) (traces, cost sync, failure dumps)
+- [Operator observability](../.agents/skills/polypus-operator/SKILL.md) (traces, cost sync, failure dumps)
 - [Switchyard metrics reference](../providers/switchyard/docs/internal/metrics_reference.md) (Prometheus names)

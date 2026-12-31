@@ -7,12 +7,12 @@ alwaysApply: false
 globs:
   - "**/internal/gateway/**/*.go"
   - "**/internal/clients/**/*.go"
-  - "**/ai-copilots/skills/polypus-operator/**"
+  - "**/.agents/skills/polypus-operator/**"
 ---
 
 # OpenAI-compatible gateway
 
-**Skill:** `ai-copilots/skills/polypus-operator/openai-compat.md` (MUST Read when this rule loads).
+**Skill:** `.agents/skills/polypus-operator/openai-compat.md` (MUST Read when this rule loads).
 
 ## MUST
 

@@ -4,7 +4,7 @@ This guide takes you from nothing to your own Polypus gateway. The gateway runs 
 
 You end up with **one address**, `https://polypus-<identifier>.<tailnet>`, that speaks the OpenAI API. Only devices on your tailnet can reach it, and the gateway holds the OpenRouter key, so **no tool ever sees it**.
 
-If you use Claude Code or another coding agent, the [quick start](quick-start.md) gives you one message to paste into it. The agent then follows the setup skill at [ai-copilots/skills/polypus-setup/SKILL.md](../ai-copilots/skills/polypus-setup/SKILL.md). It checks your machine before each step of this guide, and leaves every secret for you to type into your own terminal.
+If you use Claude Code or another coding agent, the [quick start](quick-start.md) gives you one message to paste into it. The agent then follows the setup skill at [.agents/skills/polypus-setup/SKILL.md](../.agents/skills/polypus-setup/SKILL.md). It checks your machine before each step of this guide, and leaves every secret for you to type into your own terminal.
 
 ## Before you start, set up four things
 

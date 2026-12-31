@@ -125,7 +125,7 @@ ROLE & BOUNDARIES
   to a gateway that is already serving. Every probe is a paid upstream call.
 
 AGENT OPERATING GUIDE
-  Read AGENTS.md and ai-copilots/skills/polypus-operator/SKILL.md first.
+  Read AGENTS.md and .agents/skills/polypus-operator/SKILL.md first.
   Probes run only from polypus-smoke run (never bare polypus-smoke).
   Start the gateway first (go tool task serve) and confirm /health.
 

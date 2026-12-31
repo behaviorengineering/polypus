@@ -28,7 +28,7 @@ Help me set up my own Polypus gateway on this computer.
 What Polypus is: https://polypus.dev.xynova.com/docs/quick-start/
 
 Follow the polypus-setup skill step by step:
-https://raw.githubusercontent.com/behaviorengineering/polypus/main/ai-copilots/skills/polypus-setup/SKILL.md
+https://raw.githubusercontent.com/behaviorengineering/polypus/main/.agents/skills/polypus-setup/SKILL.md
 
 It follows the setup guide at https://polypus.dev.xynova.com/docs/setup/
 
@@ -37,7 +37,7 @@ Turn observability on in my config, so every call is traced in Phoenix and Hyper
 Check my machine before each step and show me the plan before you deploy. Never ask me to paste a key into this chat: I will type every secret into my own terminal.
 ```
 
-The agent follows the [polypus-setup skill](../ai-copilots/skills/polypus-setup/SKILL.md), which checks your machine before each step and shows you a **dry run of the deploy** before it changes anything. When it needs a key, it gives you a command such as `polypus deploy secret set OPENROUTER_API_KEY`, and you paste the key at a hidden prompt.
+The agent follows the [polypus-setup skill](../.agents/skills/polypus-setup/SKILL.md), which checks your machine before each step and shows you a **dry run of the deploy** before it changes anything. When it needs a key, it gives you a command such as `polypus deploy secret set OPENROUTER_API_KEY`, and you paste the key at a hidden prompt.
 
 **The agent never needs to see your keys.** If it asks you to paste one into the chat, say no, and revoke any key that ends up there.
 

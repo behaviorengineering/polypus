@@ -21,7 +21,7 @@ Operator path for **Docker Compose** on a home runner (not Mac `go tool task ser
 
 **GitHub Packages** webhook on `behaviorengineering/polypus` when GHCR publishes → GitLab pipeline trigger on `xynova/polypus-local` (`ref=main`) → `deploy:windows` / `deploy:macos` (`pull` + `up` pinned tags).
 
-There is no GitHub Actions deploy job. Do not also subscribe **Pushes** on the same webhook unless you want a second compose run on merge to `main`. Full steps: polypus-local `ai-copilots/skills/polypus-local-operator/SKILL.md` and `docs/PROVE-CD.md`.
+There is no GitHub Actions deploy job. Do not also subscribe **Pushes** on the same webhook unless you want a second compose run on merge to `main`. Full steps: polypus-local's `polypus-local-operator` skill and `docs/PROVE-CD.md`.
 
 ## Secrets (operatorconfig)
 
@@ -38,7 +38,7 @@ Wire operatorconfig skills:
 
 ```bash
 go list -m -f '{{.Dir}}' github.com/behaviorengineering/operatorconfig
-# execute that module's ai-copilots/BOOTSTRAP.md
+# execute that module's .agents/BOOTSTRAP.md
 ```
 
 ## GitLab CI
