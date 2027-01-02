@@ -5,13 +5,13 @@ go 1.27.3
 require (
 	github.com/XiaoConstantine/llm-go v0.3.5
 	github.com/behaviorengineering/olly v0.2.0
-	github.com/behaviorengineering/operatorconfig v0.2.0
 	github.com/chromedp/chromedp v0.24.3
 	github.com/failsafe-go/failsafe-go v0.9.7
 	github.com/google/uuid v1.6.0
 	github.com/maximhq/bifrost/core v1.14.1
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/spf13/cobra v1.10.2
+	github.com/xynova-engineering/operatorconfig v0.3.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.71.0
 	go.opentelemetry.io/otel v1.46.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.46.0
@@ -272,7 +272,6 @@ require (
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
 	github.com/mitchellh/hashstructure/v2 v2.0.2 // indirect
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
-	github.com/moby/moby/client v0.5.1 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/molecule-man/go-brrr v1.0.1 // indirect

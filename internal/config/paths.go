@@ -8,7 +8,7 @@ import (
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 // defaultCacheDir returns ~/.cache/polypus (or $XDG_CACHE_HOME/polypus).

@@ -7,7 +7,7 @@ import (
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 // expandEnv replaces ${VAR} placeholders in s from the process environment.

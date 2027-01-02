@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 
 	"github.com/behaviorengineering/polypus/internal/config"
 	"github.com/spf13/cobra"

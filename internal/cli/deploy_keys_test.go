@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 // memKeyring swaps the process keyring for an in-memory one, so no test writes the

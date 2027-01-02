@@ -10,7 +10,7 @@ import (
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 // Defaults for where the gateway listens and its speech backend.

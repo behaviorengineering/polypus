@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
 	"github.com/behaviorengineering/polypus/internal/deploy/secrets"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 func ctx(t *testing.T) context.Context {
