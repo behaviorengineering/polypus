@@ -58,7 +58,7 @@ ln -sfn "$MOD/.agents/rules/backend-inventory.mdc" .cursor/rules/backend-invento
 Homelab Compose uses **operatorconfig**, not Keychain scripts written in the project. Find its folder, then follow the `AGENTS.md` there to link its skills:
 
 ```bash
-go list -m -f '{{.Dir}}' github.com/behaviorengineering/operatorconfig
+go list -m -f '{{.Dir}}' github.com/xynova-engineering/operatorconfig
 ```
 
 ## Load order

@@ -10,13 +10,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
 	"github.com/behaviorengineering/polypus/internal/deploy/compose"
 	"github.com/behaviorengineering/polypus/internal/deploy/execx"
 	"github.com/behaviorengineering/polypus/internal/deploy/secrets"
 	"github.com/behaviorengineering/polypus/internal/deploy/stack"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
 	"github.com/behaviorengineering/polypus/internal/outbound"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 // DefaultKeyName names the key in the gateway's key store.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 )
 
 func TestLooksLikeCLIFlag(t *testing.T) {

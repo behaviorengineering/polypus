@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 	"gopkg.in/yaml.v3"
 
 	derrors "github.com/behaviorengineering/polypus/internal/errors"

@@ -37,7 +37,7 @@ Deploy scripts call **operatorconfig** `export-env` (`env` → keyring → optio
 Wire operatorconfig skills:
 
 ```bash
-go list -m -f '{{.Dir}}' github.com/behaviorengineering/operatorconfig
+go list -m -f '{{.Dir}}' github.com/xynova-engineering/operatorconfig
 # execute that module's .agents/BOOTSTRAP.md
 ```
 

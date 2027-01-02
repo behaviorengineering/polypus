@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/behaviorengineering/operatorconfig/pkg/operatorconfig"
+	"github.com/xynova-engineering/operatorconfig/pkg/operatorconfig"
 
 	"github.com/behaviorengineering/polypus/internal/deploy/gatewayconfig"
 	derrors "github.com/behaviorengineering/polypus/internal/errors"
