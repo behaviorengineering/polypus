@@ -81,3 +81,22 @@ func TestVolumeOwnerCoversNonRootServices(t *testing.T) {
 		}
 	}
 }
+
+// TestLongRunningServicesRestartAfterDockerStops fails when a service would stay down
+// after Docker itself restarts: on-failure skips a container that exited cleanly.
+func TestLongRunningServicesRestartAfterDockerStops(t *testing.T) {
+	var doc struct {
+		Services map[string]composeService `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(composeFile, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for name, svc := range doc.Services {
+		if name == "volume-owner" {
+			continue // Runs once, then exits.
+		}
+		if svc.Restart != "unless-stopped" {
+			t.Errorf("%s restart %q, want unless-stopped", name, svc.Restart)
+		}
+	}
+}

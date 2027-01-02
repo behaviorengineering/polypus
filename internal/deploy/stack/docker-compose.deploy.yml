@@ -34,7 +34,7 @@ services:
 
   gateway:
     image: ${POLYPUS_IMAGE}
-    restart: on-failure:5
+    restart: unless-stopped
     # Every key the gateway YAML names (each auth.bearer_env and ${VAR} in a base_url),
     # so a new backend's key reaches the gateway without editing this file. TS_AUTHKEY
     # stays out: only the tailscale service reads it.
